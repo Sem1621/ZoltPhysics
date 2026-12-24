@@ -307,8 +307,10 @@ pub const CylinderShape = struct {
         const distance_to_top_or_bottom = @abs(@abs(local_surface_position.getY()) - self.half_height);
 
         // Return normal according to closest surface
+        // Zolt (UB44): on the axis every horizontal direction is as good, this is the one that a capsule and a tapered
+        // cylinder take (Jolt divides 0 by 0)
         if (distance_to_curved_surface < distance_to_top_or_bottom)
-            return local_surface_position_xz.divScalar(local_surface_position_xz_len)
+            return if (local_surface_position_xz_len > 0.0) local_surface_position_xz.divScalar(local_surface_position_xz_len) else Vec3.axisX()
         else
             return if (local_surface_position.getY() > 0.0) Vec3.axisY() else Vec3.axisY().negate();
     }
@@ -713,6 +715,12 @@ test "CylinderShape: bounds, inner radius, mass properties, volume, stats, surfa
     try testing.expect(shape.getSurfaceNormal(.empty, Vec3.init(0, -1, -0.49)).eql(Vec3.init(0, 0, -1)));
     try testing.expect(shape.getSurfaceNormal(.empty, Vec3.init(0.1, 1.99, 0.1)).eql(Vec3.axisY()));
     try testing.expect(shape.getSurfaceNormal(.empty, Vec3.init(0.1, -1.99, 0.1)).eql(Vec3.axisY().negate()));
+
+    // On the axis, nearer to the side than to the ends: a unit vector, as for a capsule (UB44)
+    for ([_]f32{ 0, 1.0e-30, 1.0e-23 }) |x| {
+        try testing.expect(shape.getSurfaceNormal(.empty, Vec3.init(x, 0.3, 0)).eql(Vec3.axisX()));
+        try testing.expect(shape.getSurfaceNormal(.empty, Vec3.init(0, -0.3, -x)).eql(Vec3.axisX()));
+    }
 }
 
 test "CylinderShape: supporting faces (side, top, bottom, aligned with the direction)" {

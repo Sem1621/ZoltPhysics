@@ -14,6 +14,9 @@
 //! boxes and cylinders (all hits in order, faces, max separation distance, back face / active edge modes, shrunken
 //! shapes, deepest point, early out fractions), GetSubmergedVolume, GetTrianglesStart / Next, CollideSoftBodyVertices,
 //! the binary state bytes (and a restore of them, also of truncated states: Jolt's error text).
+//!
+//! One difference is intended: on the axis of a cylinder, nearer to the side than to the ends, GetSurfaceNormal divides 0
+//! by 0 in Jolt (NaN). Zolt returns the X axis (UB44 of RemainingFeaturesArchitecture.md R20), the test expects it there.
 
 const std = @import("std");
 const zolt = @import("zolt");
@@ -855,6 +858,7 @@ test "Cylinders parity: bounds, mass properties, volume, scales, leaf shape, sur
     var gen: Gen = .{};
     var checker: Checker = .{ .name = "properties" };
     var scales: Checker = .{ .name = "scales" };
+    var num_on_axis: usize = 0;
     for (0..iterations) |_| {
         const desc = gen.cylinder();
         var shape = (try createShape(allocator, desc, null)).?;
@@ -876,6 +880,10 @@ test "Cylinders parity: bounds, mass properties, volume, scales, leaf shape, sur
         var jolt_output = std.mem.zeroes(PropertiesOutput);
         jolt.jolt_cylinders_properties(&desc, &input, 0, &jolt_is_valid, &jolt_scale_valid, &jolt_output);
         const zolt_output = zoltProperties(s, &input);
+        if (input.point[0] == 0 and input.point[2] == 0 and std.math.isNan(jolt_output.surface_normal[0])) { // UB44
+            jolt_output.surface_normal = .{ 1, 0, 0 };
+            num_on_axis += 1;
+        }
         checker.check(.{ desc, input }, zolt_output, jolt_output);
 
         // IsValidScale / MakeScaleValid on any scale (the other functions assert a valid scale)
@@ -886,6 +894,7 @@ test "Cylinders parity: bounds, mass properties, volume, scales, leaf shape, sur
         scales.check(.{ desc, scale_input.scale }, .{ zolt_is_valid, arr3(s.makeScaleValid(vec3(scale_input.scale))) }, .{ jolt_is_valid, jolt_scale_valid });
     }
     try finishAll(&.{ &checker, &scales });
+    try std.testing.expect(num_on_axis > 0);
 }
 
 test "Cylinders parity: support functions of every mode" {
