@@ -13,6 +13,8 @@
 //!   zig build jolt-performance-test -- <args>   Run the C++ PerformanceTest built like the parity reference (the M9 oracle)
 //!   zig build debug-renderer-check -Ddebug_renderer=true   Record the determinism scenes with the C++ PerformanceTest and
 //!                          ZoltPerformanceTest (-r), fail unless the .jor bytes are equal
+//!   zig build package-check  Build HelloWorld in a small project that fetches this repository as a Zig package (only the
+//!                          files of .paths in build.zig.zon), fail unless it prints the same bytes (tools/check_package.py)
 //!   zig build codegen-check  Build ZoltPerformanceTest (ReleaseFast, x86-64-v3) and fail when the library code fills or
 //!                          copies a large buffer, swaps byte by byte or holds an FMA instruction (with -Dfma: one that
 //!                          does not come from Jolt's 8 JPH_USE_FMADD sites) (tools/check_codegen.py)
@@ -96,6 +98,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // The library module. Consumers use it via `b.dependency("ZoltPhysics", ...).module("zolt")`.
+    // The backend belongs to the executable, not to the module: they also set `.use_llvm = true` (see `use_llvm` above).
     const zolt = b.addModule("zolt", .{
         .root_source_file = b.path("Zolt/zolt.zig"),
         .target = target,
@@ -456,6 +459,18 @@ pub fn build(b: *std.Build) void {
     const hello_world_check_step = b.step("hello-world-check", "Fail unless HelloWorld/HelloWorld.cpp and its Zig port print the same bytes");
     hello_world_check_step.dependOn(&run_compare_output.step);
     parity_step.dependOn(&run_compare_output.step);
+
+    // `zig build package-check`: a small project outside the repository fetches it as a Zig package (only the files that
+    // `.paths` of build.zig.zon lists), builds HelloWorld against the package and must print the same bytes as the
+    // HelloWorld built here (tools/check_package.py). It needs git and python3.
+    const run_package_check = b.addSystemCommand(&.{"python3"});
+    run_package_check.addFileArg(b.path("tools/check_package.py"));
+    run_package_check.addArg(b.graph.zig_exe);
+    run_package_check.addArtifactArg(hello_world);
+    run_package_check.has_side_effects = true; // It reads every tracked file: never cached
+    run_package_check.stdio = .inherit;
+    const package_check_step = b.step("package-check", "Fail unless another project can use this repository as a Zig package (needs git and python3)");
+    package_check_step.dependOn(&run_package_check.step);
 
     // `zig build jolt-performance-test -- <arguments>`: the C++ PerformanceTest (PerformanceTest/PerformanceTest.cpp),
     // built against the C++ library of the parity tests (same flags, with JPH_OBJECT_STREAM, so it has the Ragdoll scene).

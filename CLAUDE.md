@@ -15,7 +15,7 @@ JoltPhysics: the C++ sources stay in place as the reference, the Zig port lives 
 | `ZoltHelloWorld/`    | Port of `HelloWorld/HelloWorld.cpp` (milestone M5)                      |
 | `ZoltPerformanceTest/` | Port of `PerformanceTest/` with Jolt's determinism hashes (milestones M6, M8 and M9); `-r` records Jolt's `.jor` debug renderer stream, only in a build with `-Ddebug_renderer=true` (without it `-r` is ignored) |
 | `Docs/Zolt/`         | Porting docs: **read `PortingGuide.md` before writing any Zig code**  |
-| `tools/`             | Porting helpers (`strip_isa.py`, `port_status.py`, `gen_serializable.py`, `gen_jolt_sources.py`, `tidy_registry.py`, `install_zig.sh`) and measurement tools (`check_codegen.py`, `perf_budget.py`, `job_trace_stats.py`, `wall_rounds.py`) |
+| `tools/`             | Porting helpers (`strip_isa.py`, `port_status.py`, `gen_serializable.py`, `gen_jolt_sources.py`, `tidy_registry.py`, `check_package.py`, `install_zig.sh`) and measurement tools (`check_codegen.py`, `perf_budget.py`, `job_trace_stats.py`, `wall_rounds.py`) |
 
 ## Commands
 
@@ -54,6 +54,7 @@ zig build test -Djob_profile=true           # tests with the job profiler compil
 zig build test -Dsimd_contact_solver=false  # contacts of the parallel splits one at a time (A/B switch of the SIMD contact solver, same bits)
 zig build jolt-performance-test -- <args>   # the C++ PerformanceTest, built like the parity reference (the oracle)
 zig build debug-renderer-check -Ddebug_renderer=true  # the .jor bytes of PerformanceTest -r and ZoltPerformanceTest -r must be equal
+zig build package-check                     # another project can use the repository as a Zig package (the files of build.zig.zon's .paths)
 zig build codegen-check                     # fail on a large fill or copy, a std.mem.swap or an FMA instruction in the library code (ReleaseFast, x86-64)
 zig build codegen-check -Dfma=true          # the same, but FMA instructions must come from Jolt's 8 JPH_USE_FMADD sites
 zig build perf-budget                       # callgrind instructions of the physics updates vs C++, fail over budget (needs valgrind)

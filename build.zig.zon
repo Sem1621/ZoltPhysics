@@ -6,6 +6,9 @@
         "build.zig",
         "build.zig.zon",
         "Zolt",
+        // build.zig imports these two lists. `zig build package-check` fails when a file that a user needs is missing here.
+        "ZoltParity/jolt_sources.zig",
+        "ZoltParity/reference_sources.zig",
         "LICENSE",
         "README.md",
     },

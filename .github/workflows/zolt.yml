@@ -69,6 +69,10 @@ jobs:
     # failed step of its own.
     - name: Check milestone M10
       run: python3 tools/port_status.py --check-m10
+    # A small project fetches this repository as a Zig package and builds HelloWorld with it (tools/check_package.py): a
+    # file that build.zig needs but .paths of build.zig.zon leaves out exists in every checkout, so nothing else fails
+    - name: Use the repository as a Zig package
+      run: zig build package-check
 
   test:
     if: github.event_name != 'schedule'
