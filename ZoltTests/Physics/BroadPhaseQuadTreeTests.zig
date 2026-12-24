@@ -16,6 +16,7 @@
 //!   unchanged (a dump of every tree and of the tracking is compared);
 //! - a ray along bodies that were added one by one: the walk stack grows on the heap (Jolt's "Stack full!"), and
 //!   castAABoxNoLock returns error.OutOfMemory when it cannot;
+//! - a layer that loses all its bodies: only Optimize gives its nodes back, as in Jolt;
 //! - the scratch arrays that the trees keep between updates (Phase 13): no heap allocation in an update of the same
 //!   size, growth with more bodies, releaseUpdateScratch (which waits for an update that holds the update lock), and a
 //!   failing heap while they grow (the tree stays unchanged).
@@ -929,6 +930,37 @@ test "BroadPhaseQuadTree a ray along bodies that were added one by one grows the
     collector.reset();
     c.query().castRay(&RayCast.init(Vec3.init(-1, 0, 0), Vec3.init(500, 0, 0)), &collector.base, .{});
     try expectEqual(@as(usize, 400), collector.hits.items.len);
+}
+
+test "BroadPhaseQuadTree a layer without bodies keeps its nodes until optimize" {
+    const allocator = std.testing.allocator;
+    var c: Context = undefined;
+    try c.init(allocator, allocator, 512);
+    defer c.deinit();
+    var settings = BodyCreationSettings.initWithShape((try SphereShape.create(allocator, 0.5, .{})).asShape(), RVec3.zero(), Quat.identity(), .static, Layers.non_moving);
+    defer settings.deinit();
+    var ids: [250]BodyID = undefined;
+    for (&ids, 0..) |*id, i| {
+        settings.position = RVec3.init(@floatFromInt(i), 0, 0);
+        id.* = try c.createBody(&settings, false);
+    }
+    const tree = &c.quad_tree.layers[BroadPhaseLayers.non_moving.getValue()];
+    const free_list = &c.quad_tree.node_allocator.free_list;
+    const num_free_nodes = if (zolt.Core.enable_asserts) free_list.num_free_objects.load(.monotonic) else {};
+
+    // Each round adds the bodies one by one, every third one needs a node. Updates skip a tree without bodies, as in Jolt:
+    // without optimize the nodes would run out in the tenth round ("QuadTree: Out of nodes!")
+    for (0..40) |_| {
+        for (0..ids.len) |i| try c.add(ids[i..][0..1]);
+        c.bp().removeBodies(&ids);
+        for (0..3) |_| try c.update();
+        try expect(!tree.hasBodies() and tree.isDirty());
+        if (zolt.Core.enable_asserts) try expect(free_list.num_free_objects.load(.monotonic) < num_free_nodes);
+
+        try c.bp().optimize();
+        try expect(!tree.isDirty());
+        if (zolt.Core.enable_asserts) try expectEqual(num_free_nodes, free_list.num_free_objects.load(.monotonic));
+    }
 }
 
 test "BroadPhaseQuadTree out of memory in create and initBroadPhase" {

@@ -33,6 +33,11 @@
 //! - `LayerState`'s `mBodyStart` / `mBodyEnd` are a slice of ioBodies (null: the layer has no bodies). `UpdateStateImpl`
 //!   is an extern struct that is reinterpreted from BroadPhase.UpdateState, like Jolt's reinterpret_cast.
 //! - `std::upper_bound` on the sorted bodies is `upperBound` (libstdc++'s binary search, the result is unique).
+//! - Jolt behavior reproduced on purpose: UpdatePrepare skips the trees without bodies, so a layer that lost all its
+//!   bodies keeps its nodes. They run out when bodies are added to such a layer and all removed again before every update
+//!   (2,000 bodies one by one, in a system for 4,096 bodies: in the ninth round). `optimize`
+//!   (PhysicsSystem.optimizeBroadPhase) rebuilds the layer and gives them back. An update that did so would change the
+//!   order of the hits in a layer that is filled again (class B, Roadmap.md "Degenerate input").
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

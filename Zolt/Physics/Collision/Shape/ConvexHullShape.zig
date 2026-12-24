@@ -20,6 +20,9 @@
 //! - CastRayHelper of a flat hull (2 faces) starts its edge loop at `mPoints[*end_vtx]`, the first vertex of the second
 //!   face, not at the last vertex of the first face. This is ported as is (for a hull of 3 points the edge from the
 //!   last vertex back to the first one is not tested, see the inline test).
+//! - The volume, center of mass and inertia are sums over the faces, as in Jolt. A flat hull has two faces back to back:
+//!   when its plane is askew or far from the origin of the points the sums are what the rounding leaves (Roadmap.md,
+//!   "Degenerate input").
 //! - GetStats reports Zolt's struct sizes (they differ from C++, see CollisionArchitecture.md section 8).
 //! - JPH_DEBUG_RENDERER (RemainingFeaturesArchitecture.md R2, R4, R6): `draw` and `drawShrunkShape` are gated
 //!   declarations. sDrawFaceOutlines is `renderer.flags.convex_hull_shape.draw_face_outlines`. Jolt's `mutable mGeometry`

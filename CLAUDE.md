@@ -128,4 +128,6 @@ If `zig` is missing (fresh cloud container), the SessionStart hook installs it; 
 - Phase 15 kept two more class A changes: the workers of JobSystemThreadPool spin for 15 us before they sleep
   (`spin_before_sleep_ns`, 0 = Jolt's behavior; `ZoltPerformanceTest -spin_ns=<ns>`) and the LaneGroups block grows to
   the demand plus a quarter instead of doubling.
+- After Phase 15: input that a file can hold (nearly flat hulls, characters among numbers that are not finite, needles)
+  no longer reaches undefined behavior or an assert of Jolt (class C, UB40 to UB44; Roadmap, "Degenerate input").
 - The port tracks Jolt v5.6.1 at commit `5830c34` (see Roadmap for syncing with upstream).
