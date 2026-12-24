@@ -1806,6 +1806,30 @@ test "ConvexHullShape: a box: points, faces, planes, center of mass, bounds, vol
     try testing.expectEqual(@as(u32, 0), shape.getSubShapeIDBitsRecursive());
 }
 
+test "ConvexHullShape: the inertia of a needle has principal moments" {
+    // 10 m by 10 mm by 10 mm and 1 kg, askew to the axes of its own space. The check of eigenValueSymmetric holds: it
+    // compares with the largest moment (Jolt's compares with each one and asserts here)
+    const axis = Vec3.init(1, 2, 3).normalized();
+    const side = axis.getNormalizedPerpendicular();
+    const other_side = axis.cross(side);
+    var points: [8]Vec3 = undefined;
+    for (&points, 0..) |*p, i| {
+        p.* = axis.mulScalar(if (i & 1 != 0) 5 else -5)
+            .add(side.mulScalar(if (i & 2 != 0) 0.005 else -0.005))
+            .add(other_side.mulScalar(if (i & 4 != 0) 0.005 else -0.005));
+    }
+    var result = try testCreateHull(testing.allocator, &points, .{});
+    defer result.deinit();
+    try testing.expect(result.isValid());
+    const properties = result.get().get().?.getMassProperties();
+    try testing.expectApproxEqRel(@as(f32, 1), properties.mass, 0.05);
+    const principal = properties.decomposePrincipalMomentsOfInertia().?;
+    try testing.expectApproxEqRel(@as(f32, 100.0 / 12.0), principal.diagonal.getX(), 0.05);
+    try testing.expectApproxEqRel(@as(f32, 100.0 / 12.0), principal.diagonal.getY(), 0.05);
+    try testing.expect(@abs(principal.diagonal.getZ()) < 0.01);
+    try testing.expect(@abs(principal.rotation.getAxisZ().dot(axis)) > 0.999);
+}
+
 test "ConvexHullShape: the convex radius is reduced for thin hulls and sharp corners" {
     const allocator = testing.allocator;
 

@@ -62,6 +62,14 @@ pub const MassProperties = struct {
         // See: https://en.wikipedia.org/wiki/Eigendecomposition_of_a_matrix
         var inertia: Matrix(3, 3) = undefined;
         inertia.copyPart(self.inertia, 0, 0, 3, 3, 0, 0);
+
+        // Zolt: the decomposition reads the elements on and above the diagonal. The ones below can differ by the rounding of
+        // the sums that made them (a thin convex hull), and Jolt's checks then assert. Mirror them, so that the checks compare
+        // with the matrix that is decomposed.
+        inertia.set(1, 0, inertia.get(0, 1));
+        inertia.set(2, 0, inertia.get(0, 2));
+        inertia.set(2, 1, inertia.get(1, 2));
+
         var eigen_vec = Matrix(3, 3).identity();
         var eigen_val: Vector(3) = undefined;
         if (!eigenValueSymmetric(inertia, &eigen_vec, &eigen_val))
@@ -94,7 +102,9 @@ pub const MassProperties = struct {
             const new_inertia = out_rotation.mul(Mat44.scaleVec3(out_diagonal)).mul(out_rotation.inversed());
             for (0..3) |i| {
                 const c: u32 = @intCast(i);
-                std.debug.assert(new_inertia.getColumn3(c).isClose(self.inertia.getColumn3(c), .{ .max_dist_sq = self.inertia.getColumn3(c).lengthSq() * 1.0e-10 }));
+                const v = inertia.getColumn(c);
+                const column = Vec3.init(v.f32s[0], v.f32s[1], v.f32s[2]);
+                std.debug.assert(new_inertia.getColumn3(c).isClose(column, .{ .max_dist_sq = column.lengthSq() * 1.0e-10 }));
             }
         }
 
@@ -273,6 +283,46 @@ test "MassProperties: solid box, translate, rotate, scale, decompose" {
     zero.scaleToMass(5.0);
     try expectEqual(@as(f32, 5.0), zero.mass);
     try expect(zero.inertia.eql(Mat44.zero()));
+}
+
+test "MassProperties: decompose the inertia of a body that is much longer than thick" {
+    const expect = std.testing.expect;
+
+    // A rod of 100 m by 10 mm and 1 kg along directions askew to the axes. The rounding of its two large moments is more
+    // than its small one: the checks of the decomposition may not ask for more than that
+    const long = 1.0 / 12.0 * (100.0 * 100.0 + 0.01 * 0.01);
+    const thin = 1.0 / 12.0 * (2.0 * 0.01 * 0.01);
+    for ([_]Vec3{ Vec3.init(1, 0, 0), Vec3.init(1, 1.0e-3, 0), Vec3.init(1, 2, 3), Vec3.init(-0.7, 0.1, 0.4), Vec3.init(0.3, -5, 0.02) }) |direction| {
+        const d = direction.normalized();
+        var m: MassProperties = .{ .mass = 1, .inertia = Mat44.identity() };
+        for (0..3) |row| {
+            for (0..3) |column| {
+                const i: u32 = @intCast(row);
+                const j: u32 = @intCast(column);
+                m.inertia.set(i, j, (if (row == column) @as(f32, long) else 0.0) - (long - thin) * d.getComponent(i) * d.getComponent(j));
+            }
+        }
+        // The sums over the faces of a hull are not quite symmetric: 1 in a million off
+        for ([_]f32{ 0, 1.0e-6 }) |off| {
+            m.inertia.set(1, 0, m.inertia.get(0, 1) * (1 + off));
+            m.inertia.set(2, 0, m.inertia.get(0, 2) * (1 - off));
+            const p = m.decomposePrincipalMomentsOfInertia().?;
+            try std.testing.expectApproxEqRel(@as(f32, long), p.diagonal.getX(), 1.0e-5);
+            try std.testing.expectApproxEqRel(@as(f32, long), p.diagonal.getY(), 1.0e-5);
+            try expect(@abs(p.diagonal.getZ()) < 1.0e-5 * long);
+            try expect(@abs(p.rotation.getAxisZ().dot(d)) > 1 - 1.0e-6);
+        }
+    }
+
+    // Only the elements on and above the diagonal count
+    var a: MassProperties = .{};
+    a.setMassAndInertiaOfSolidBox(Vec3.init(1, 2, 3), 10.0);
+    a.rotate(Mat44.rotationX(0.3));
+    var b = a;
+    b.inertia.set(2, 1, b.inertia.get(1, 2) * 1.01);
+    const da = a.decomposePrincipalMomentsOfInertia().?;
+    const db = b.decomposePrincipalMomentsOfInertia().?;
+    try expect(da.diagonal.eql(db.diagonal) and da.rotation.eql(db.rotation));
 }
 
 test "MassProperties: binary state" {

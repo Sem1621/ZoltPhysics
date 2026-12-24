@@ -80,7 +80,15 @@ pub fn eigenValueSymmetric(matrix: anytype, eig_vec: *@TypeOf(matrix), eig_val: 
         if (avg_sm < math.flt_min) { // Original code: sm == 0.0f, when the average is denormal, we also consider it machine underflow
             // Sanity checks
             if (Core.enable_asserts) {
+                // Zolt: the error of the second check is measured against the largest eigenvalue. The rotations leave an error
+                // of a fraction of the largest element of the matrix. That is more than the smallest eigenvalue of a body that
+                // is much longer than thick: Jolt measures against each eigenvalue and asserts on such valid input.
+                var max_eig_val: f32 = 0.0;
                 var c: u32 = 0;
+                while (c < n) : (c += 1)
+                    max_eig_val = math.max(max_eig_val, @abs(eig_val.getComponent(c)));
+
+                c = 0;
                 while (c < n) : (c += 1) {
                     // Check if the eigenvector is normalized
                     std.debug.assert(eig_vec.getColumn(c).isNormalized(.{}));
@@ -88,7 +96,7 @@ pub fn eigenValueSymmetric(matrix: anytype, eig_vec: *@TypeOf(matrix), eig_val: 
                     // Check if inMatrix * eigen_vector = eigen_value * eigen_vector
                     const mat_eigvec: VectorT = matrix.mulVector(eig_vec.getColumn(c));
                     const eigval_eigvec: VectorT = eig_vec.getColumn(c).mulScalar(eig_val.getComponent(c));
-                    std.debug.assert(mat_eigvec.isClose(eigval_eigvec, .{ .max_dist_sq = math.max(mat_eigvec.lengthSq(), eigval_eigvec.lengthSq()) * 1.0e-6 }));
+                    std.debug.assert(mat_eigvec.isClose(eigval_eigvec, .{ .max_dist_sq = math.square(max_eig_val) * 1.0e-6 }));
                 }
             }
 
