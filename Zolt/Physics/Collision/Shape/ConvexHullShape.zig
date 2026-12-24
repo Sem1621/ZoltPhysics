@@ -15,8 +15,8 @@
 //!   most that, checked at creation).
 //! - The asserts that degenerate point clouds can violate (`mPoints.size() <= 0xff` while remapping the vertices, Jolt's
 //!   release build truncates and rejects the hull afterwards, and `offset > 1.0f` in the convex radius reduction) are
-//!   only checked with `Core.enable_asserts` (porting guide section 7). The hull builder has three such asserts of its
-//!   own (see `ConvexHullBuilder.initialize`).
+//!   only checked with `Core.enable_asserts` (porting guide section 7). The asserts of the hull builder that such clouds
+//!   violate are gone in Zolt, every build mode gives a hull or an error (see `ConvexHullBuilder.initialize`).
 //! - CastRayHelper of a flat hull (2 faces) starts its edge loop at `mPoints[*end_vtx]`, the first vertex of the second
 //!   face, not at the last vertex of the first face. This is ported as is (for a hull of 3 points the edge from the
 //!   last vertex back to the first one is not tested, see the inline test).
@@ -1728,6 +1728,64 @@ test "ConvexHullShapeSettings: Jolt's error texts (convex radius, hull building 
     var result = try testCreateHull(allocator, &testBoxPoints(Vec3.one()), .{ .max_convex_radius = 0.0 });
     defer result.deinit();
     try testing.expect(result.isValid());
+}
+
+test "ConvexHullShape: a hull point that sees a fan of up to 252 triangles (UB40)" {
+    // The last point sees the n - 1 triangles between the first point and an arc of n points. Jolt's FindEdge keeps the
+    // faces to visit in an array of 128 entries and writes past its end
+    for ([_]usize{ 60, 120, 160, 253 }) |n| {
+        var buffer: [253 + 3]Vec3 = undefined;
+        const points = buffer[0 .. n + 3];
+        points[0] = Vec3.init(-1000, 300, 0);
+        for (points[1 .. n + 1], 0..) |*p, i| {
+            const angle = math.degreesToRadians(-60.0 + 120.0 * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n - 1)));
+            p.* = Vec3.init(-1000.0 + 1000.0 * Trigonometry.cos(angle), 0, 1000.0 * Trigonometry.sin(angle));
+        }
+        points[n + 1] = Vec3.init(-400, -300, 0);
+        points[n + 2] = Vec3.init(-999.9923, 300.005, -0.0092);
+
+        var result = try testCreateHull(testing.allocator, points, .{});
+        defer result.deinit();
+        try testing.expect(result.isValid());
+        const hull = result.get().get().?.cast(ConvexHullShape);
+        try testing.expectEqual(n + 3, hull.getNumPoints());
+        try testing.expectEqual(2 * (n + 3) - 4, hull.getNumFaces());
+        try testing.expectApproxEqRel(@as(f32, 1.5747e8), hull.getVolume(), 1.0e-3);
+    }
+}
+
+test "ConvexHullShape: nearly flat points give an error in every build mode" {
+    // 15 points in a sheet of 3 mm by 1400 m, 624 m from the origin: a face no longer faces a point of its conflict list
+    // (an assert in Jolt, its release build gives this error)
+    var sheet = [_]Vec3{
+        Vec3.init(47400.53, 20661.094, 62431.93),    Vec3.init(-72556.42, 24031.44, 62432.242),
+        Vec3.init(49877.844, 21052.28, 62432.227),   Vec3.init(-2457.2383, 15374.724, 62432.11),
+        Vec3.init(-64766.797, 14750.822, 62432.008), Vec3.init(-49644.91, 26723.492, 62431.906),
+        Vec3.init(64342.758, 17139.326, 62432.188),  Vec3.init(60700.258, 21303, 62432.227),
+        Vec3.init(33507.42, 27175.635, 62431.918),   Vec3.init(-51823.484, 26951.344, 62431.99),
+        Vec3.init(70548.84, 16736.281, 62431.93),    Vec3.init(-11917.244, 15077.098, 62432.03),
+        Vec3.init(69579.914, 22225.113, 62432.09),   Vec3.init(-25430.455, 27435.209, 62432.11),
+        Vec3.init(-71062.68, 15610.234, 62432.004),
+    };
+    for (&sheet) |*p| p.* = p.mulScalar(0.01);
+
+    // The faces around a point are not one loop (UB41, an assert in Jolt)
+    const two_loops = [_]Vec3{
+        Vec3.init(-11.273425, -15.523888, 19.647442), Vec3.init(10.64, 14.6447, -18.541),
+        Vec3.init(2.038536, 2.805385, -3.548307),     Vec3.init(-20.766, -28.59, 36.19),
+        Vec3.init(19.1, 26.2962, -33.286),            Vec3.init(20.926601, 28.80786, -36.468597),
+        Vec3.init(-23.721643, -32.65479, 41.339275),
+    };
+
+    const cases = [_]struct { points: []const Vec3, error_text: []const u8 }{
+        .{ .points = &sheet, .error_text = "Hull building failed, point 8 had an error of 35.4354 (relative to tolerance: 35435.4)" },
+        .{ .points = &two_loops, .error_text = "Hull is no longer closed after adding a point because the points are nearly coplanar" },
+    };
+    for (cases) |c| {
+        var result = try testCreateHull(testing.allocator, c.points, .{});
+        defer result.deinit();
+        try testing.expectEqualStrings(c.error_text, result.getError());
+    }
 }
 
 test "ConvexHullShape: a box: points, faces, planes, center of mass, bounds, volume, inner radius, mass properties, stats" {

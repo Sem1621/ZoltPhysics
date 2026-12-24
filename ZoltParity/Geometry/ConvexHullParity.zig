@@ -15,13 +15,15 @@
 //! fewer than 4 points, with small and large max vertex counts and several tolerances.
 //!
 //! Some nearly degenerate clouds violate Jolt's own asserts (see `ConvexHullBuilder.initialize`). A Jolt build without
-//! asserts (the reference) continues, Jolt and Zolt builds with asserts abort. With `Core.enable_asserts` (Debug,
-//! ReleaseSafe) these clouds are skipped (`assert_clouds`) and `determineMaxError` is not called for hulls with a zero
-//! face normal. In ReleaseFast / ReleaseSmall everything is compared (`zig build parity -Doptimize=ReleaseFast`).
+//! asserts (the reference) continues, and Zolt has no asserts there: every build mode compares everything. Only when the
+//! reference has asserts (`-Dreference_asserts=true`) these clouds are skipped (`assert_clouds`, `assertClouds`) and
+//! `determineMaxError` is not called for hulls with a zero face normal. No cloud reaches the one result that Jolt does not
+//! have, `degenerate` for faces that are no longer one closed surface (UB41, Zolt-only tests in ConvexHullBuilder.zig).
 
 const std = @import("std");
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
+const ParityHooks = @import("../ParityHooks.zig");
 
 const Checker = fw.Checker;
 const ConvexHullBuilder = zolt.ConvexHullBuilder;
@@ -256,16 +258,15 @@ fn checkHull(ctx: *Context, cloud: usize, positions: []const Vec3, params: []con
         actual.volume = mass.volume;
         // determineMaxError asserts that every face has a normal (JPH_ASSERT(normal_len > 0.0f)). Jolt only calls it for
         // a successfully built hull, but even then a nearly degenerate cloud can leave faces with a zero normal (Jolt
-        // without asserts skips them because the plane distance is NaN, a build with asserts aborts).
-        if (!zolt.Core.enable_asserts or allNormalsNonZero(&zolt_builder)) {
+        // without asserts and Zolt skip them because the plane distance is NaN, a Jolt build with asserts aborts).
+        if (!allNormalsNonZero(&zolt_builder)) ctx.stats.zero_normals += 1;
+        if (!ParityHooks.referenceHasAsserts() or allNormalsNonZero(&zolt_builder)) {
             jolt.jolt_chb_determine_max_error(jolt_builder, &expected.max_error_face, &expected.max_error, &expected.max_error_position_idx, &expected.coplanar_distance);
             const max_error = zolt_builder.determineMaxError();
             actual.max_error_face = zoltFaceIndex(&zolt_builder, max_error.face_with_max_error);
             actual.max_error = max_error.max_error;
             actual.max_error_position_idx = max_error.max_error_position_idx;
             actual.coplanar_distance = max_error.coplanar_distance;
-        } else {
-            ctx.stats.zero_normals += 1;
         }
 
         ctx.summary.check(.{ cloud, positions.len, p.max_vertices, p.tolerance }, actual, expected);
@@ -654,6 +655,69 @@ fn handPicked(ctx: *Context) !void {
         Vec3.init(-0.481085658, 0.157112658, -1.426232934), Vec3.init(-0.981224537, 0.157110706, -1.445893764),
     };
     try checkHull(ctx, 0, &edge_case2, &unlimited);
+
+    // A point that sees a strip of 119 triangles, a bit less than the 128 that Jolt's FindEdge has room for (UB40)
+    {
+        const n = 120;
+        points[0] = Vec3.init(-1000, 300, 0);
+        for (points[1 .. n + 1], 0..) |*p, i| {
+            const sc = zolt.Vec4.replicate(zolt.math.degreesToRadians(-60.0 + 120.0 * @as(f32, @floatFromInt(i)) / (n - 1))).sinCos();
+            p.* = Vec3.init(-1000.0 + 1000.0 * sc.cos.getX(), 0, 1000.0 * sc.sin.getX());
+        }
+        points[n + 1] = Vec3.init(-400, -300, 0);
+        points[n + 2] = Vec3.init(-999.9923, 300.005, -0.0092);
+        try checkHull(ctx, 0, points[0 .. n + 3], &unlimited);
+    }
+
+    if (!ParityHooks.referenceHasAsserts()) try assertClouds(ctx);
+}
+
+/// Small clouds that each violate one assert of Jolt, the same as in the inline test of ConvexHullBuilder.zig
+fn assertClouds(ctx: *Context) !void {
+    // AddPoint: `edges.size() >= 3`
+    try checkHull(ctx, 0, &.{
+        Vec3.init(-12.90322, 3.706703, 27.44644), Vec3.init(-45.4, 13.041, 96.556),
+        Vec3.init(-88.33, 25.376045, 187.89),     Vec3.init(-42.62, 12.2439, 90.657),
+        Vec3.init(-79.42, 22.815, 168.93103),
+    }, &.{.{ .max_vertices = no_limit, .tolerance = 1.0e-3 }});
+    // FindEdge: `IsFacing`
+    try checkHull(ctx, 0, &.{
+        Vec3.init(-10.442, 27.3, -42.383),         Vec3.init(-39.26315, 102.65248, -159.36595),
+        Vec3.init(10.13176, -26.489786, 41.12399), Vec3.init(34.333, -89.76234, 139.3535),
+        Vec3.init(-24.14039, 63.11402, -97.98318), Vec3.init(19.46141, -50.881626, 78.9918),
+    }, &.{.{ .max_vertices = no_limit, .tolerance = 1.0e-3 }});
+    // DetermineMaxError: `normal_len > 0`
+    try checkHull(ctx, 0, &.{
+        Vec3.init(-54.637184, 24.226742, -70.535194), Vec3.init(54.6, -24.2, 70.5),
+        Vec3.init(54.6, -24, 70.5),                   Vec3.init(-54.637184, 24.226742, -70.535194),
+    }, &.{.{ .max_vertices = no_limit, .tolerance = 1.0e-3 }});
+    // ValidateFace: the neighbours of a face are all different
+    try checkHull(ctx, 0, &.{
+        Vec3.init(-0.004865, -0.0027, -0.004657), Vec3.init(-0.009202, -0.00496, -0.0088),
+        Vec3.init(0.009337, 0.0051, 0.00893),     Vec3.init(-0.003065, -0.0016, -0.00293),
+        Vec3.init(-0.009529, -0.0051, -0.009104), Vec3.init(0.000494, 0.00025, 0.000466),
+        Vec3.init(0.009374, 0.005, 0.00896),
+    }, &.{.{ .max_vertices = no_limit, .tolerance = 0 }});
+    // ValidateFace: a face is not its own neighbour
+    try checkHull(ctx, 0, &.{
+        Vec3.init(-0.0013067719, -0.007849, 0.011097349), Vec3.init(-0.0016732613, -0.01019, 0.014026),
+        Vec3.init(0.001264, 0.007584, -0.010747),         Vec3.init(-0.0015114499, -0.009278, 0.012571),
+        Vec3.init(0.001207, 0.00747, -0.00996),           Vec3.init(-0.0014687, -0.008859, 0.012419),
+        Vec3.init(-0.0016584363, -0.0100766, 0.013933),   Vec3.init(-0.0012940143, -0.007771, 0.010994),
+        Vec3.init(0.0015763, 0.00954, -0.01329),          Vec3.init(0.0015159441, 0.009303, -0.012608),
+        Vec3.init(0.0014804, 0.009094, -0.0123),          Vec3.init(-0.0016682, -0.010146, 0.014003),
+        Vec3.init(-0.0011682, -0.0069876, 0.009954),      Vec3.init(-0.0009829, -0.005843, 0.008422),
+        Vec3.init(0.0015743, 0.009528, -0.013274),        Vec3.init(0.0012970461, 0.007788, -0.011017),
+        Vec3.init(-0.0012972677, -0.007791, 0.0110206),   Vec3.init(0.0000278, 0.000343, -0.000004),
+        Vec3.init(-0.0015667, -0.009478, 0.0132115),      Vec3.init(0.0003868, 0.002188, -0.003468),
+        Vec3.init(0.0003466, 0.002282, -0.0026837),       Vec3.init(-0.0009716373, -0.0060565, 0.007956),
+        Vec3.init(-0.0015746831, -0.009647, 0.0131215),   Vec3.init(-0.0014789, -0.009086, 0.012288),
+        Vec3.init(-0.0016005, -0.0096954, 0.013483),      Vec3.init(-0.0013139, -0.007893, 0.011155),
+        Vec3.init(-0.0016159, -0.009794, 0.0136037),      Vec3.init(0.0013285, 0.008196, -0.011),
+        Vec3.init(-0.0001597, -0.0008, 0.001567),         Vec3.init(0.000147, 0.000722, -0.00146),
+        Vec3.init(-0.0010494, -0.006524, 0.0086157),      Vec3.init(-0.0016524787, -0.0100898, 0.0138157),
+        Vec3.init(0.0016735323, 0.0101889, -0.014027),
+    }, &.{.{ .max_vertices = no_limit, .tolerance = 1.0e-6 }});
 }
 
 test "ConvexHullBuilder" {
@@ -676,8 +740,8 @@ test "ConvexHullBuilder" {
         const num_params = if (gen.oneIn(4)) 2 + gen.index(2) else 1;
         for (params[0..num_params]) |*p| p.* = gen.params(pos);
 
-        // Skip the clouds that make Jolt's (and Zolt's) asserts fail
-        if (zolt.Core.enable_asserts and !dump_inputs and std.mem.indexOfScalar(usize, &assert_clouds, cloud) != null) {
+        // Skip the clouds that make the asserts of a reference with asserts fail
+        if (ParityHooks.referenceHasAsserts() and !dump_inputs and std.mem.indexOfScalar(usize, &assert_clouds, cloud) != null) {
             stats.skipped_clouds += 1;
             continue;
         }
@@ -688,8 +752,8 @@ test "ConvexHullBuilder" {
         return;
 
     // The inputs must reach every result code and the interesting paths
-    // (Debug: 5566 hulls, results { 3889, 814, 129, 69, 665 }, 800 2D hulls, 98407 faces (max 1794), 49661 leftover
-    // conflict points, 9 hulls with zero normals, 7 skipped clouds)
+    // (5588 hulls, results { 3898, 817, 129, 79, 665 }, 800 2D hulls, 98979 faces (max 1794), 49985 leftover conflict
+    // points, 10 hulls with zero normals)
     var covered = stats.two_d > 0 and stats.leftover_conflicts > 0 and stats.max_faces > 1000 and stats.stale_coplanar > 0;
     for (stats.results) |r|
         covered = covered and r > 0;
