@@ -356,9 +356,12 @@ unless noted:
     the C++ update.
   - This is a harness rule, not a library deviation. Zolt builds its trees as Jolt does, so the same updates give the
     same trees. Only the failure injection gives Zolt updates that the C++ side never ran. The C++ side is unchanged.
-  - Every Character and CharacterVirtual scene with sweeps sets it. The physics scenes keep the free running layout:
-    they show that the physics pipeline does not depend on it.
-  - The vehicle testers are the exception in the pipeline. They query the broad phase in `PhysicsSystem::Update`,
+  - Every Character and CharacterVirtual scene with sweeps sets it. The physics scenes without a linear cast body keep
+    the free running layout: they show that the rest of the physics pipeline does not depend on it.
+  - Scenes with a linear cast body (`SceneBuilder.hasLinearCastBodies`) are restored too, without the field.
+    JobFindCCDContacts calls OnContactValidate for every hit that is closer than the hits before it, in Jolt too. So the
+    layout decides whether a farther hit is validated, and the contact_validate records can differ after a sweep.
+  - The vehicle testers are the other exception in the pipeline. They query the broad phase in `PhysicsSystem::Update`,
     through the VehicleConstraint step listener. They keep the first of equal hits (strict `<` in
     VehicleCollisionTester.cpp). So a vehicle can depend on the layout when two bodies give the same hit. The vehicle
     scenes do not set `restore_broad_phase`: they are bit exact after the sweeps without it, so no tie in them changes a

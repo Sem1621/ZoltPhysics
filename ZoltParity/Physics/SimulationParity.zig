@@ -31,9 +31,10 @@
 //! starts from the snapshot with them set again (`restoreZoltBeforeUpdate`), while the recovery after a failed update
 //! relies on PhysicsSystem.update putting them back (scenes physics_tests_switch_use_manifold_reduction_1 and _2). The
 //! failed updates change the layout of the broad phase trees, which the saved state does not hold: scenes with
-//! `SceneEntry.restore_broad_phase` (the object operations query the broad phase in hit order) redo the update after the
-//! sweeps from the snapshot and the broad phase layout of that instant (`BroadPhaseSnapshot`), the other scenes keep the
-//! free running layout (the physics pipeline does not depend on it).
+//! `SceneEntry.restore_broad_phase` (the object operations query the broad phase in hit order) and scenes with a linear
+//! cast body (CCD validates its hits in hit order, `SceneBuilder.hasLinearCastBodies`) redo the update after the sweeps
+//! from the snapshot and the broad phase layout of that instant (`BroadPhaseSnapshot`), the other scenes keep the free
+//! running layout (the rest of the physics pipeline does not depend on it).
 //!
 //! The PerformanceTest scenes (`perf_*`, milestone M6) are the exact setup of ZoltPerformanceTest's Pyramid,
 //! ConvexVsMesh and HighSpeed scenes with -q=LinearCast, compared after every update for their first 50 / 80 / 20
@@ -1632,9 +1633,9 @@ const ZoltWorld = struct {
 };
 
 /// The layout of the Zolt broad phase at one instant, for the D12 sweeps of the scenes with
-/// SceneEntry.restore_broad_phase: the node pages (BroadPhaseQuadTree.initBroadPhase commits all of them), the state of
-/// the node free list, the tracking of every body, the state of every tree (number of bodies, roots, dirty flag, the
-/// batch of nodes to free) and the next tree to update. The failed updates of the sweeps change all of these, and none
+/// SceneEntry.restore_broad_phase or a linear cast body: the node pages (BroadPhaseQuadTree.initBroadPhase commits all of
+/// them), the state of the node free list, the tracking of every body, the state of every tree (number of bodies, roots,
+/// dirty flag, the batch of nodes to free) and the next tree to update. The failed updates of the sweeps change all of these, and none
 /// is part of the saved state. Captured and restored between updates (no thread uses the broad phase); the sweeps
 /// restore it together with the saved state, so that the bodies and the trees match again.
 const BroadPhaseSnapshot = struct {
@@ -3050,8 +3051,10 @@ const Run = struct {
         defer snapshot.deinit(allocator);
         try zw.saveState(.all, &snapshot);
 
-        // SceneEntry.restore_broad_phase: the layout of the broad phase at the snapshot (the C++ side updates this tree)
-        var broad_phase_snapshot: ?BroadPhaseSnapshot = if (self.entry.restore_broad_phase) try BroadPhaseSnapshot.capture(allocator, zw.broadPhase()) else null;
+        // SceneEntry.restore_broad_phase and the scenes with linear cast bodies: the layout of the broad phase at the
+        // snapshot (the C++ side updates this tree)
+        const restore_broad_phase = self.entry.restore_broad_phase or self.builder.hasLinearCastBodies();
+        var broad_phase_snapshot: ?BroadPhaseSnapshot = if (restore_broad_phase) try BroadPhaseSnapshot.capture(allocator, zw.broadPhase()) else null;
         defer if (broad_phase_snapshot) |*s| s.deinit();
 
         // The bodies whose contact cache is invalid (the operations before the update flagged them): the flags are not
@@ -3126,9 +3129,9 @@ const Run = struct {
             if (failing.has_induced_failure.load(.monotonic)) self.stats.num_job_failures += 1;
         }
 
-        // SceneEntry.restore_broad_phase: the failed updates changed the layout of the broad phase trees; one more update
-        // from the snapshot and the broad phase of that instant leaves the trees of the C++ update, so that the queries of
-        // the Phase 7 objects after this update find their hits in the C++ order
+        // The failed updates changed the layout of the broad phase trees; one more update from the snapshot and the broad
+        // phase of that instant leaves the trees of the C++ update, so that the queries of the Phase 7 objects and the
+        // linear casts after this update find their hits in the C++ order
         if (broad_phase_snapshot) |*s| {
             try self.restoreZoltBeforeUpdate(snapshot.items, pending_invalid);
             try s.restore(zw.broadPhase());
