@@ -354,7 +354,13 @@ pub const UVec4 = struct {
         std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
 
     /// _mm_shuffle_epi8 (pshufb), only referenced when `use_pshufb`
-    extern fn @"llvm.x86.ssse3.pshuf.b.128"(@Vector(16, u8), @Vector(16, u8)) @Vector(16, u8);
+    extern fn @"llvm.x86.ssse3.pshuf.b.128"(@Vector(16, u8), @Vector(16, u8)) callconv(pshufb_callconv) @Vector(16, u8);
+
+    /// The C convention of x86_64 Windows passes a vector by pointer, which the intrinsic does not take
+    const pshufb_callconv: std.builtin.CallingConvention = if (builtin.cpu.arch == .x86_64 and builtin.os.tag == .windows)
+        .{ .x86_64_sysv = .{} }
+    else
+        .c;
 
     /// The byte shuffles of shiftComponents4Minus for count 0 .. 4 (sFourMinusXShuffle)
     const four_minus_x_shuffle: [5]Type align(16) = .{

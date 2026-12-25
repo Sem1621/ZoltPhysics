@@ -1073,7 +1073,8 @@ test "DebugRenderer: a path constraint drawn before its first update draws its a
     // memory in Jolt, zero in Zolt (see PathConstraint.zig). Checked at compile time: an undefined default does not
     // compile here.
     inline for (.{ "r1", "r2", "path_tangent", "path_normal", "path_binormal" }) |name| {
-        const default = comptime std.meta.fieldInfo(zolt.PathConstraint, @field(std.meta.FieldEnum(zolt.PathConstraint), name)).defaultValue().?;
+        const field = std.meta.fieldInfo(zolt.PathConstraint, @field(std.meta.FieldEnum(zolt.PathConstraint), name));
+        const default = comptime field.attrs.defaultValue(field.type).?;
         if (comptime !default.eql(Vec3.zero())) @compileError("PathConstraint: " ++ name ++ " does not start at zero");
     }
 
