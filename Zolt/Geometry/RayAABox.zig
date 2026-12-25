@@ -76,7 +76,7 @@ pub fn rayAABox(origin: Vec3, inv_direction: RayInvDirection, bounds_min: Vec3, 
 
 /// Intersect 4 AABBs with ray, returns minimal distance along ray or FLT_MAX if no hit
 /// Note: Can return negative value if ray starts in box
-pub fn rayAABox4(origin: Vec3, inv_direction: RayInvDirection, bounds_min_x: Vec4, bounds_min_y: Vec4, bounds_min_z: Vec4, bounds_max_x: Vec4, bounds_max_y: Vec4, bounds_max_z: Vec4) Vec4 {
+pub inline fn rayAABox4(origin: Vec3, inv_direction: RayInvDirection, bounds_min_x: Vec4, bounds_min_y: Vec4, bounds_min_z: Vec4, bounds_max_x: Vec4, bounds_max_y: Vec4, bounds_max_z: Vec4) Vec4 {
     // Constants
     const flt_min = Vec4.replicate(-math.flt_max);
     const flt_max = Vec4.replicate(math.flt_max);
