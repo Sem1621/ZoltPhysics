@@ -313,7 +313,7 @@ const Vec3x8 = struct {
     }
 
     /// `a` in the lanes of `mask`, `b` in the others
-    fn select(mask: M, a: Vec3x8, b: Vec3x8) Vec3x8 {
+    inline fn select(mask: M, a: Vec3x8, b: Vec3x8) Vec3x8 {
         return .{ .x = @select(f32, mask, a.x, b.x), .y = @select(f32, mask, a.y, b.y), .z = @select(f32, mask, a.z, b.z) };
     }
 };

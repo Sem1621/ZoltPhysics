@@ -869,6 +869,10 @@ Zig 0.16 moved blocking synchronization into the `std.Io` interface (`std.Thread
   declaration the System V convention there (`UVec4` `pshufb`).
 - `std.builtin.Type` lists field names, types and values in separate arrays; `Core/Reflection.zig`
   returns them as one array for the loops that need both.
+- A function that takes or returns a `@Vector(N, bool)` must be `inline fn`. Otherwise Zig 0.17.1 passes the
+  vector through memory as packed bits (`store <4 x i1>`, `load i8`), which LLVM cannot forward, and every later
+  select, swizzle or splat of the mask goes through scalar registers. With `UVec4.toBools` / `fromBools` as
+  plain functions, the scenes of `perf-budget` took up to 22% more instructions.
 - The `**` operator is gone: use `@splat`.
 - `std.ArrayList` has a safety lock in builds with runtime safety (8 bytes), so size pins differ between
   safe and release builds.

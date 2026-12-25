@@ -378,12 +378,12 @@ pub const UVec4 = struct {
     // Zolt helpers (no Jolt equivalent)
 
     /// Convert to a vector of bools, a component is true when its highest bit is set
-    pub fn toBools(self: UVec4) @Vector(4, bool) {
+    pub inline fn toBools(self: UVec4) @Vector(4, bool) {
         return (self.value & @as(Type, @splat(0x80000000))) != @as(Type, @splat(0));
     }
 
     /// Convert a vector of bools to a mask (true -> 0xffffffff, false -> 0)
-    pub fn fromBools(b: @Vector(4, bool)) UVec4 {
+    pub inline fn fromBools(b: @Vector(4, bool)) UVec4 {
         return .{ .value = @select(u32, b, @as(Type, @splat(0xffffffff)), @as(Type, @splat(0))) };
     }
 
