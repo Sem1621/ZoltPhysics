@@ -131,9 +131,25 @@ pub fn hasUnusedComponents(comptime T: type) bool {
     return T == Vec3 or T == DVec3 or T == DMat44;
 }
 
+/// Fails the compilation unless the fields of the plain struct T are laid out in declaration order without padding, the
+/// layout that the C++ type has. The compiler may reorder the fields of a plain struct (the math types are plain
+/// structs because an extern struct cannot hold a vector), so this checks the layout that it chose
+fn checkDeclarationOrder(comptime T: type) void {
+    const s = @typeInfo(T).@"struct";
+    var offset: usize = 0;
+    for (s.field_names, s.field_types) |name, Field| {
+        if (@offsetOf(T, name) != offset)
+            @compileError("stream: " ++ @typeName(T) ++ " is not laid out in declaration order without padding");
+        checkTriviallyCopyable(Field);
+        offset += @sizeOf(Field);
+    }
+    if (@sizeOf(T) != offset)
+        @compileError("stream: " ++ @typeName(T) ++ " has padding");
+}
+
 /// The Zolt equivalent of the `std::is_trivially_copyable_v<T>` requirement of `Read<T>` / `Write<T>`: the bytes of T
-/// are streamed as is, so T needs a defined layout that matches the C++ type (integers and floats without padding
-/// bits, bools, enums, arrays and vectors of them, extern / packed structs).
+/// are streamed as is, so T needs a layout that matches the C++ type (integers and floats without padding bits, bools,
+/// enums, arrays and vectors of them, extern / packed structs, and plain structs that `checkDeclarationOrder` accepts).
 pub fn checkTriviallyCopyable(comptime T: type) void {
     switch (@typeInfo(T)) {
         .int, .float => if (@bitSizeOf(T) != 8 * @sizeOf(T))
@@ -150,7 +166,7 @@ pub fn checkTriviallyCopyable(comptime T: type) void {
             .@"extern" => {},
             .@"packed" => if (@bitSizeOf(T) != 8 * @sizeOf(T))
                 @compileError("stream: " ++ @typeName(T) ++ " has padding bits"),
-            .auto => @compileError("stream: " ++ @typeName(T) ++ " must be an extern or packed struct so that its bytes match the C++ type"),
+            .auto => checkDeclarationOrder(T),
         },
         .comptime_int, .comptime_float => @compileError("stream: give " ++ @typeName(T) ++ " values an explicit type"),
         else => @compileError("stream: " ++ @typeName(T) ++ " can't be streamed as raw bytes"),

@@ -250,7 +250,7 @@ test "RegisterTypes: Jolt's registration order, the user hook and the default ma
     };
     const overridden = comptime Registry.build(registration_order ++ user_registrations ++ .{Override});
     try testing.expect(overridden.getCollideShape(.user1, .user1) == &CollisionDispatch.reversedCollideShape);
-    try testing.expect(overridden.shape_functions[@intFromEnum(@import("Physics/Collision/Shape/Shape.zig").ShapeSubType.user1)].construct == null);
+    try testing.expect(overridden.shape_functions[@backingInt(@import("Physics/Collision/Shape/Shape.zig").ShapeSubType.user1)].construct == null);
 
     // The default material is Jolt's (the tests do not replace it)
     try testing.expect(default_material == &PhysicsMaterialSimple.default_material.base);

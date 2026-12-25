@@ -345,12 +345,12 @@ const World = struct {
     /// CreateBody of ConstraintPartsReference.cpp
     fn createBody(self: *World, desc: *const CPBodyDesc) !*Body {
         const shape = try BoxShape.create(self.allocator, load3(&desc.half_extent), .{});
-        var settings = BodyCreationSettings.initWithShape(shape.asShape(), loadR3(&desc.position), loadQuat(&desc.rotation), @enumFromInt(desc.motion_type), 0);
+        var settings = BodyCreationSettings.initWithShape(shape.asShape(), loadR3(&desc.position), loadQuat(&desc.rotation), @fromBackingInt(@intCast(desc.motion_type)), 0);
         defer settings.deinit();
         settings.linear_velocity = load3(&desc.linear_velocity);
         settings.angular_velocity = load3(&desc.angular_velocity);
         settings.allowed_dofs = .fromInt(@intCast(desc.allowed_dofs));
-        settings.override_mass_properties = @enumFromInt(desc.override_mass_properties);
+        settings.override_mass_properties = @fromBackingInt(@intCast(desc.override_mass_properties));
         settings.inertia_multiplier = desc.inertia_multiplier;
         settings.mass_properties_override.mass = desc.mass;
         settings.mass_properties_override.inertia = loadMat44(&desc.inertia);
@@ -559,14 +559,14 @@ const Gen = struct {
         const rotation = Mat44.rotationQuat(self.quat());
         const diagonal = Vec3.init(self.float(0.05, 5), self.float(0.05, 5), self.float(0.05, 5));
         storeMat44(rotation.mul(Mat44.scaleVec3(diagonal)).mul(rotation.transposed()), &desc.inertia);
-        desc.motion_type = @intFromEnum(motion_type);
+        desc.motion_type = @backingInt(motion_type);
         desc.allowed_dofs = if (self.oneIn(2)) 0b111111 else @intCast(1 + self.index(63));
         desc.override_mass_properties = @intCast(self.index(3));
         return desc;
     }
 
     fn motionType(self: *Gen) MotionType {
-        return @enumFromInt(self.index(3));
+        return @fromBackingInt(@intCast(self.index(3)));
     }
 
     /// A spring mode byte: mostly one of the named ESpringMode values, sometimes another uint8 (a valid ESpringMode in
@@ -614,7 +614,7 @@ const Gen = struct {
             },
             4 => {
                 // A motor needs stiffness or damping
-                if (!SpringSettings.init(@enumFromInt(mode), frequency, damping).hasStiffnessOrDamping()) {
+                if (!SpringSettings.init(@fromBackingInt(@intCast(mode)), frequency, damping).hasStiffnessOrDamping()) {
                     frequency = if (mode == 0) self.float(0.1, 20) else self.float(1, 500);
                 }
             },
@@ -709,7 +709,7 @@ fn runSpringScenario(comptime Part: type, rec: *Rec, body1: *Body, body2: *Body,
     rec.step(0, 0, body1, body2);
     try ops.dump(rec, &part);
 
-    const settings = SpringSettings.init(@enumFromInt(ui[1]), f[2], f[3]);
+    const settings = SpringSettings.init(@fromBackingInt(@intCast(ui[1])), f[2], f[3]);
     ops.calc(&part, ui[0], f[4], f[0], f[1], f[2], f[3], &settings);
     rec.step(1, 0, body1, body2);
     try ops.dump(rec, &part);
@@ -1229,7 +1229,7 @@ const RotationQuatRun = struct {
 
 fn dumpSwingTwist(rec: *Rec, part: *const SwingTwistConstraintPart) !void {
     rec.i(part.rotation_flags);
-    rec.i(@intFromEnum(part.getSwingType()));
+    rec.i(@backingInt(part.getSwingType()));
     rec.f(part.sin_twist_half_min_angle);
     rec.f(part.sin_twist_half_max_angle);
     rec.f(part.cos_twist_half_min_angle);
@@ -1273,7 +1273,7 @@ const SwingTwistRun = struct {
         const constraint_to_body2 = loadQuat(f[14..18]);
 
         var part = std.mem.zeroes(SwingTwistConstraintPart);
-        part.setSwingType(@enumFromInt(ui[0]));
+        part.setSwingType(@fromBackingInt(@intCast(ui[0])));
         part.setLimits(f[0], f[1], f[2], f[3], f[4], f[5]);
         try restoreFloats(rec.allocator, &part, f[18..21]);
         rec.step(0, 0, body1, body2);
@@ -1488,7 +1488,7 @@ test "SpringPart parity" {
             2 => effective_mass = part.calculateSpringPropertiesWithFrequencyAndDamping(in[0], in[1], in[2], in[3], in[4], in[5]),
             3 => effective_mass = part.calculateSpringPropertiesWithMassNormalizedStiffnessAndDamping(in[0], in[1], in[2], in[3], in[4], in[5]),
             else => {
-                const settings = SpringSettings.init(@enumFromInt(mode), in[4], in[5]);
+                const settings = SpringSettings.init(@fromBackingInt(@intCast(mode)), in[4], in[5]);
                 part.calculateSpringPropertiesWithSettings(in[0], in[1], in[2], in[3], &settings, &effective_mass);
             },
         }
@@ -1512,7 +1512,7 @@ test "SpringSettings and MotorSettings parity" {
     // The named states and other ints (EMotorState has the fixed underlying type int, e.g. a restored state)
     const states = [_]i32{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 255, 256, -1, -2, -3, -4, std.math.maxInt(i32), std.math.minInt(i32) };
     for (states) |state| {
-        const s: MotorState = @enumFromInt(state);
+        const s: MotorState = @fromBackingInt(@intCast(state));
         const zolt_bits: u32 = @as(u32, @intFromBool(zolt.isVelocityMotor(s))) | @as(u32, @intFromBool(zolt.isPositionMotor(s))) << 1;
         check_state.check(state, zolt_bits, jolt.jolt_cp_motor_state(state));
     }
@@ -1539,7 +1539,7 @@ test "SpringSettings and MotorSettings parity" {
         var jolt_restored: [3]f32 = undefined;
         jolt.jolt_cp_spring_settings(mode, frequency, damping, &restore, &jolt_bytes, &jolt_info, &jolt_restored);
 
-        const settings = SpringSettings.init(@enumFromInt(mode), frequency, damping);
+        const settings = SpringSettings.init(@fromBackingInt(@intCast(mode)), frequency, damping);
         var recorder = StateRecorderImpl.init(allocator);
         defer recorder.deinit();
         settings.saveBinaryState(recorder.recorder().streamOut());
@@ -1551,7 +1551,7 @@ test "SpringSettings and MotorSettings parity" {
         restore_recorder.recorder().writeBytes(&restore);
         var restored: SpringSettings = .{};
         restored.restoreBinaryState(restore_recorder.recorder().streamIn());
-        const zolt_info = [6]u32{ @intFromBool(settings.hasStiffness()), @intFromBool(settings.hasStiffnessOrDamping()), @intFromEnum(restored.mode), @intCast(data.len), @intFromBool(restored.hasStiffness()), @intFromBool(restored.hasStiffnessOrDamping()) };
+        const zolt_info = [6]u32{ @intFromBool(settings.hasStiffness()), @intFromBool(settings.hasStiffnessOrDamping()), @backingInt(restored.mode), @intCast(data.len), @intFromBool(restored.hasStiffness()), @intFromBool(restored.hasStiffnessOrDamping()) };
         const zolt_restored = [3]f32{ restored.frequency, restored.damping, restored.getStiffness() };
         check_spring.check(.{ mode, frequency, damping, restore }, .{ zolt_bytes, zolt_info, zolt_restored }, .{ jolt_bytes, jolt_info, jolt_restored });
 
@@ -1577,7 +1577,7 @@ test "SpringSettings and MotorSettings parity" {
         var jolt_motor_info: [5]u32 = undefined;
         jolt.jolt_cp_motor_settings(constructor, motor_mode, &f, setter, &motor_restore, &jolt_motor_bytes, &jolt_motor_f, &jolt_motor_info);
 
-        const sm: SpringMode = @enumFromInt(motor_mode);
+        const sm: SpringMode = @fromBackingInt(@intCast(motor_mode));
         var motor: MotorSettings = switch (constructor) {
             0 => .{},
             1 => .init(f[0], f[1]),
@@ -1611,7 +1611,7 @@ test "SpringSettings and MotorSettings parity" {
         var zolt_motor_f: [14]f32 = undefined;
         zolt_motor_f[0..7].* = fields(&motor);
         zolt_motor_f[7..14].* = fields(&motor_restored);
-        const zolt_motor_info = [5]u32{ @intFromBool(motor.isValid()), @intFromEnum(motor.spring_settings.mode), @intFromEnum(motor_restored.spring_settings.mode), @intCast(motor_data.len), @intFromBool(motor_restored.isValid()) };
+        const zolt_motor_info = [5]u32{ @intFromBool(motor.isValid()), @backingInt(motor.spring_settings.mode), @backingInt(motor_restored.spring_settings.mode), @intCast(motor_data.len), @intFromBool(motor_restored.isValid()) };
         check_motor.check(.{ constructor, motor_mode, f, setter }, .{ zolt_motor_bytes, zolt_motor_f, zolt_motor_info }, .{ jolt_motor_bytes, jolt_motor_f, jolt_motor_info });
     }
     try fw.finishAll(&.{ &check_spring, &check_motor, &check_state });
@@ -2031,7 +2031,7 @@ test "SwingTwistConstraintPart clamp parity" {
     var coverage: Coverage = .{};
     for (0..fw.iterations) |_| {
         var in: [16]f32 = @splat(0);
-        const swing_type: SwingType = @enumFromInt(gen.index(2));
+        const swing_type: SwingType = @fromBackingInt(@intCast(gen.index(2)));
         swingTwistLimits(&gen, in[0..6], swing_type);
         const rotation = gen.quat();
         const swing_twist = rotation.getSwingTwist();
@@ -2042,7 +2042,7 @@ test "SwingTwistConstraintPart clamp parity" {
 
         var jolt_f: [8]f32 = undefined;
         var jolt_i: [2]u32 = undefined;
-        jolt.jolt_cp_swing_twist_clamp(&in, @intFromEnum(swing_type), &jolt_f, &jolt_i);
+        jolt.jolt_cp_swing_twist_clamp(&in, @backingInt(swing_type), &jolt_f, &jolt_i);
 
         var part: SwingTwistConstraintPart = .{};
         part.setSwingType(swing_type);
@@ -2081,7 +2081,7 @@ test "SwingTwistConstraintPart parity" {
         const pair = gen.motionTypes(.all);
         gen.bodies(&input, pair);
         const f = &input.f;
-        const swing_type: SwingType = @enumFromInt(gen.index(2));
+        const swing_type: SwingType = @fromBackingInt(@intCast(gen.index(2)));
         swingTwistLimits(&gen, f[0..6], swing_type);
         storeQuat(gen.quat(), f[6..10]);
         storeQuat(gen.quat(), f[10..14]);
@@ -2091,7 +2091,7 @@ test "SwingTwistConstraintPart parity" {
         f[20] = gen.lambda();
         f[21] = gen.ratio();
         f[22] = gen.baumgarte();
-        input.i[0] = @intFromEnum(swing_type);
+        input.i[0] = @backingInt(swing_type);
         input.i[2] = @intCast(gen.index(5));
         input.i[3] = @intCast(gen.index(4));
         try compareScenario(&world, &check, "SwingTwistConstraintPart", &input, SwingTwistRun, JoltRun(jolt.jolt_cp_swing_twist));

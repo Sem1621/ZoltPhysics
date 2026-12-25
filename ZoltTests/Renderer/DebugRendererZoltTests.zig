@@ -35,6 +35,7 @@ const Vec3 = zolt.Vec3;
 const DebugRenderer = zolt.DebugRenderer;
 const PhysicsTestContext = @import("../PhysicsTestContext.zig").PhysicsTestContext;
 const Layers = @import("../Layers.zig").Layers;
+const Reflection = zolt.Reflection;
 
 test "DebugRenderer: the hooks compile away without -Ddebug_renderer" {
     const on = zolt.Core.debug_renderer;
@@ -52,7 +53,7 @@ test "DebugRenderer: the hooks compile away without -Ddebug_renderer" {
 
     // Without the option the void entries occupy no space: every shape vtable is exactly as large as before Phase 9
     comptime var fn_entries: usize = 0;
-    inline for (@typeInfo(zolt.Shape.VTable).@"struct".fields) |f| {
+    inline for (Reflection.structFields(zolt.Shape.VTable)) |f| {
         if (f.type != void) fn_entries += 1;
     }
     try expectEqual(fn_entries * @sizeOf(usize), @sizeOf(zolt.Shape.VTable));
@@ -64,7 +65,7 @@ test "DebugRenderer: the hooks compile away without -Ddebug_renderer" {
 /// The number of function pointer slots of a vtable (its void entries have none, the base table counts)
 fn numSlots(comptime VTable: type) comptime_int {
     var n: comptime_int = 0;
-    for (@typeInfo(VTable).@"struct".fields) |f| {
+    for (Reflection.structFields(VTable)) |f| {
         if (@typeInfo(f.type) == .@"struct") {
             n += numSlots(f.type);
         } else if (f.type != void) {
@@ -921,7 +922,7 @@ test "DebugRenderer: the body, constraint and system draws compile away without 
     try expect((@TypeOf(PhysicsTestContext.recordDebugOutput) == void) == !on);
 
     // The debug parameter of the manifold functions (Jolt's inCenterOfMass) takes no space without the option
-    const ManifoldOptions = @typeInfo(@TypeOf(zolt.manifoldBetweenTwoFaces)).@"fn".params[8].type.?;
+    const ManifoldOptions = @typeInfo(@TypeOf(zolt.manifoldBetweenTwoFaces)).@"fn".param_types[8].?;
     try expect((@sizeOf(ManifoldOptions) == 0) == !on);
 
     // Every concrete constraint overrides DrawConstraint, the ones with limits DrawConstraintLimits
@@ -981,8 +982,8 @@ test "DebugRenderer: BodyManager.draw draws every body in the broad phase that p
     defer state_before.deinit();
     try c.system.saveState(state_before.recorder(), .{});
     draw_settings = .{ .draw_get_support_function = true, .draw_support_direction = true, .draw_get_supporting_face = true, .draw_shape_wireframe = true, .draw_bounding_box = true, .draw_center_of_mass_transform = true, .draw_world_transform = true, .draw_velocity = true, .draw_mass_and_inertia = true, .draw_sleep_stats = true };
-    inline for (@typeInfo(zolt.BodyManager.ShapeColor).@"enum".fields) |f| {
-        draw_settings.draw_shape_color = @enumFromInt(f.value);
+    inline for (Reflection.enumFields(zolt.BodyManager.ShapeColor)) |f| {
+        draw_settings.draw_shape_color = @fromBackingInt(@intCast(f.value));
         const lines_before = renderer.num_lines.load(.monotonic);
         c.system.drawBodies(&draw_settings, &renderer.base, .{});
         try expect(renderer.num_lines.load(.monotonic) > lines_before);

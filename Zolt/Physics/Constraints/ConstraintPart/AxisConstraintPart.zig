@@ -4,7 +4,7 @@
 //! - The defaulted `inBias = 0.0f` of CalculateConstraintProperties is an options struct (`.{ .bias = b }`).
 //! - `const Body &` parameters are `*const Body`, `Body &ioBody` parameters are `*Body`: the solver only writes a body
 //!   after checking `isDynamic()`, so a static body (also `Body.fixedToWorld()`) is never written.
-//! - `JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(...))` is `if (builtin.mode == .Debug)`.
+//! - `JPH_IF_DEBUG(Vec3::sNaN().StoreFloat3(...))` is `if (builtin.mode == .debug)`.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -98,13 +98,13 @@ pub const AxisConstraintPart = struct {
 
                 inv_effective_mass = mp1.getInverseMass() + invi1_r1_plus_u_x_axis.dot(r1_plus_u_x_axis);
             } else {
-                if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.inv_i1_r1_plus_u_x_axis);
+                if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.inv_i1_r1_plus_u_x_axis);
 
                 inv_effective_mass = 0.0;
             }
         } else {
-            if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.r1_plus_u_x_axis);
-            if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.inv_i1_r1_plus_u_x_axis);
+            if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.r1_plus_u_x_axis);
+            if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.inv_i1_r1_plus_u_x_axis);
 
             inv_effective_mass = 0.0;
         }
@@ -120,11 +120,11 @@ pub const AxisConstraintPart = struct {
 
                 inv_effective_mass += mp2.getInverseMass() + invi2_r2_x_axis.dot(r2_x_axis);
             } else {
-                if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.inv_i2_r2_x_axis);
+                if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.inv_i2_r2_x_axis);
             }
         } else {
-            if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.r2_x_axis);
-            if (builtin.mode == .Debug) Vec3.nan().storeFloat3(&self.inv_i2_r2_x_axis);
+            if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.r2_x_axis);
+            if (builtin.mode == .debug) Vec3.nan().storeFloat3(&self.inv_i2_r2_x_axis);
         }
 
         return inv_effective_mass;
@@ -523,7 +523,7 @@ test "AxisConstraintPart springs" {
 
     // A spring mode outside the named values (e.g. a restored mode byte) matches no case of Jolt's switch: the effective
     // mass and the spring part keep their previous values
-    const unnamed_mode = SpringSettings.init(@enumFromInt(200), 3.0, 0.5);
+    const unnamed_mode = SpringSettings.init(@fromBackingInt(@intCast(200)), 3.0, 0.5);
     var limit_unnamed = soft;
     limit_unnamed.calculateConstraintPropertiesWithSettingsForLimit(dt, body1, r1_plus_u, body2, r2, axis, 0.0, 0.1, &unnamed_mode);
     try testing.expectEqual(soft.effective_mass, limit_unnamed.effective_mass);

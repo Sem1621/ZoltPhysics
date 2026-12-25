@@ -376,7 +376,7 @@ test "NodeCodecQuadTreeHalfFloat unpack bounds" {
     ctx.init(&header);
     try std.testing.expectEqual(@as(u32, 0x12345678), ctx.node_stack[0]);
     try std.testing.expect(!ctx.isDoneWalking());
-    const buffer = [_]u8{0} ** 64;
+    const buffer: [64]u8 = @splat(0);
     try std.testing.expectEqual(@as(*const anyopaque, &buffer[12]), Codec.DecodingContext.getTriangleBlockStart(&buffer, 3));
     try std.testing.expectEqualStrings("NodeCodecQuadTreeHalfFloat: Too many triangles", Codec.errorMessage(error.NodeCodecTooManyTriangles));
 }

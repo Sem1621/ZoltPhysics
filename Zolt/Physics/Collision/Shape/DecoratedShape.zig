@@ -606,7 +606,7 @@ test "DecoratedShape: binary state, sub shape state and stats" {
     var buffer: [64]u8 = undefined;
     const bytes = saveToBuffer(shape, &buffer);
     try testing.expectEqual(@as(usize, 1 + 8), bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.user4), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.user4), bytes[0]);
 
     // Sub shape state: the list is cleared (and its references released) first
     var sub_shapes: ShapeList = .empty;

@@ -25,7 +25,7 @@ BUILD_ZIG_ZON = """.{
     .name = .zolt_package_check,
     .version = "0.0.0",
     .fingerprint = 0xccb389ccab129c92,
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.1",
     .paths = .{""},
 }
 """

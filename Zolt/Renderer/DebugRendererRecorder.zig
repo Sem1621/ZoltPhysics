@@ -161,7 +161,7 @@ pub const DebugRendererRecorder = struct {
         self.mutex.lock(self.base.io);
         defer self.mutex.unlock(self.base.io);
 
-        self.stream.write(@intFromEnum(Command.create_batch));
+        self.stream.write(@backingInt(Command.create_batch));
 
         const batch_id = self.next_batch_id;
         self.next_batch_id += 1;
@@ -180,7 +180,7 @@ pub const DebugRendererRecorder = struct {
         self.mutex.lock(self.base.io);
         defer self.mutex.unlock(self.base.io);
 
-        self.stream.write(@intFromEnum(Command.create_batch_indexed));
+        self.stream.write(@backingInt(Command.create_batch_indexed));
 
         const batch_id = self.next_batch_id;
         self.next_batch_id += 1;
@@ -207,7 +207,7 @@ pub const DebugRendererRecorder = struct {
         };
         if (!entry.found_existing) {
             geometry.addRef(); // The map holds a GeometryRef
-            self.stream.write(@intFromEnum(Command.create_geometry));
+            self.stream.write(@backingInt(Command.create_geometry));
 
             // Create a new ID
             const geometry_id = self.next_geometry_id;
@@ -255,7 +255,7 @@ pub const DebugRendererRecorder = struct {
             self.mutex.lock(self.base.io);
             defer self.mutex.unlock(self.base.io);
 
-            self.stream.write(@intFromEnum(Command.end_frame));
+            self.stream.write(@backingInt(Command.end_frame));
 
             // Write all lines
             self.stream.write(@as(u32, @intCast(self.current_frame.lines.items.len)));
@@ -272,7 +272,7 @@ pub const DebugRendererRecorder = struct {
                 self.stream.write(triangle.v2);
                 self.stream.write(triangle.v3);
                 self.stream.write(triangle.color);
-                self.stream.write(@intFromEnum(triangle.cast_shadow));
+                self.stream.write(@backingInt(triangle.cast_shadow));
             }
 
             // Write all texts
@@ -290,9 +290,9 @@ pub const DebugRendererRecorder = struct {
                 self.stream.write(geom.model_matrix);
                 self.stream.write(geom.model_color);
                 self.stream.write(geom.geometry_id);
-                self.stream.write(@intFromEnum(geom.cull_mode));
-                self.stream.write(@intFromEnum(geom.cast_shadow));
-                self.stream.write(@intFromEnum(geom.draw_mode));
+                self.stream.write(@backingInt(geom.cull_mode));
+                self.stream.write(@backingInt(geom.cast_shadow));
+                self.stream.write(@backingInt(geom.draw_mode));
             }
 
             self.clearFrame();

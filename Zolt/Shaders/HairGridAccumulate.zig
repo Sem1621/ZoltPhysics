@@ -96,7 +96,7 @@ test "HairGridAccumulate: a NaN position goes to the cells of index 0 (UB11)" {
     context.grid_scale = .init(1, 1, 1);
     context.grid_stride = .init(1, 3, 9);
     context.num_grid_points = 27;
-    const context_bytes: [@sizeOf(HairStructs.HairUpdateContext)]u8 align(16) = @bitCast(context);
+    const context_bytes: [@sizeOf(HairStructs.HairUpdateContext)]u8 align(16) = std.mem.toBytes(context);
     var fixed: [1]u32 align(16) = .{0};
     var positions: [2]HairPosition align(16) = .{
         .{ .position = .init(0, 0, 0), .rotation = .init(0, 0, 0, 1) },

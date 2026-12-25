@@ -428,7 +428,7 @@ fn storeTS(ts: *const TransformedShape) TSOutput {
         .position = arrR3(ts.shape_position_com),
         .rotation = arr4(ts.shape_rotation.getXYZW()),
         .scale = arr3(ts.getShapeScale()),
-        .sub_type = if (shape) |s| @intFromEnum(s.getSubType()) else no_reject,
+        .sub_type = if (shape) |s| @backingInt(s.getSubType()) else no_reject,
         .user_data = if (shape) |s| @truncate(s.getUserData()) else 0,
         .body_id = ts.body_id.getIndexAndSequenceNumber(),
         .creator_id = ts.sub_shape_id_creator.getID().getValue(),
@@ -593,18 +593,18 @@ const DecoratedParityFilter = struct {
 
     pub fn shouldCollide(self: *const DecoratedParityFilter, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.calls += 1;
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
-        return @intFromEnum(shape2.getSubType()) != self.reject_sub_type2;
+        return @backingInt(shape2.getSubType()) != self.reject_sub_type2;
     }
 
     pub fn shouldCollidePair(self: *const DecoratedParityFilter, shape1: *const Shape, sub_shape_id_of_shape1: SubShapeID, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.calls += 1;
-        self.log.add(@intFromEnum(shape1.getSubType()));
+        self.log.add(@backingInt(shape1.getSubType()));
         self.log.add(sub_shape_id_of_shape1.getValue());
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
-        return @intFromEnum(shape1.getSubType()) != self.reject_sub_type1 and @intFromEnum(shape2.getSubType()) != self.reject_sub_type2;
+        return @backingInt(shape1.getSubType()) != self.reject_sub_type1 and @backingInt(shape2.getSubType()) != self.reject_sub_type2;
     }
 };
 
@@ -642,7 +642,7 @@ fn zoltProperties(allocator: Allocator, shape: *const Shape, input: *const Prope
 
     const id = makeSubShapeID(input.sub_shape_id);
     const leaf = shape.getLeafShape(id);
-    o.leaf_sub_type = if (leaf.shape) |l| @intFromEnum(l.getSubType()) else no_reject;
+    o.leaf_sub_type = if (leaf.shape) |l| @backingInt(l.getSubType()) else no_reject;
     o.leaf_user_data = if (leaf.shape) |l| @truncate(l.getUserData()) else 0;
     o.leaf_remainder = leaf.remainder.getValue();
     const user_data = shape.getSubShapeUserData(id);
@@ -655,7 +655,7 @@ fn zoltProperties(allocator: Allocator, shape: *const Shape, input: *const Prope
     }
     try shape.saveSubShapeState(allocator, &sub_shapes);
     o.num_sub_shapes = @intCast(sub_shapes.items.len);
-    o.sub_shape_sub_type = if (sub_shapes.items.len == 0 or sub_shapes.items[0].get() == null) no_reject else @intFromEnum(sub_shapes.items[0].get().?.getSubType());
+    o.sub_shape_sub_type = if (sub_shapes.items.len == 0 or sub_shapes.items[0].get() == null) no_reject else @backingInt(sub_shapes.items[0].get().?.getSubType());
 
     var child = shape.getSubShapeTransformedShape(id, vec3(input.position_com), quat(input.rotation), scale);
     defer child.transformed_shape.deinit();
@@ -971,7 +971,7 @@ fn zoltBinaryState(allocator: Allocator, shape: *const Shape) !BinaryOutput {
 const special_values = [_]f32{ 0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0, 1.0e-6, -1.0e-6, 1.0e-20, 3.0, -3.0 };
 
 /// The sub types that the filters reject now and then
-const reject_candidates = [_]u32{ @intFromEnum(zolt.ShapeSubType.sphere), @intFromEnum(zolt.ShapeSubType.box), @intFromEnum(zolt.ShapeSubType.scaled), @intFromEnum(zolt.ShapeSubType.rotated_translated), @intFromEnum(zolt.ShapeSubType.offset_center_of_mass) };
+const reject_candidates = [_]u32{ @backingInt(zolt.ShapeSubType.sphere), @backingInt(zolt.ShapeSubType.box), @backingInt(zolt.ShapeSubType.scaled), @backingInt(zolt.ShapeSubType.rotated_translated), @backingInt(zolt.ShapeSubType.offset_center_of_mass) };
 
 /// Input generator: xorshift32 with helpers for the edge cases
 const Gen = struct {
@@ -1217,7 +1217,7 @@ test "Decorated parity: settings and Jolt's error texts" {
         defer result.deinit();
         const zolt_valid: c_int = @intFromBool(result.isValid());
         if (result.isValid()) {
-            zolt_info = .{ @intFromEnum(result.getPtr().?.getSubType()), @truncate(result.getPtr().?.getUserData()) };
+            zolt_info = .{ @backingInt(result.getPtr().?.getSubType()), @truncate(result.getPtr().?.getUserData()) };
             num_valid += 1;
         } else {
             const text = result.getError();

@@ -492,7 +492,7 @@ fn newCall(log: *CallLog, kind: Call, child: u32) *CallRecord {
     if (log.count < max_calls)
         log.count += 1;
     r.* = std.mem.zeroes(CallRecord);
-    r.kind = @intFromEnum(kind);
+    r.kind = @backingInt(kind);
     r.child = child;
     return r;
 }
@@ -2040,7 +2040,7 @@ test "Composite parity: compound construction and the overrides of CompoundShape
         coverage.hit("valid raw id", z.raw_id_valid[1] != 0);
         coverage.hit("submerged", z.submerged[1] > 0 and z.submerged[1] < z.submerged[0]);
         for (z.log.calls[0..@min(z.log.count, max_calls)]) |*call|
-            coverage.hit("partially submerged child", call.kind == @intFromEnum(Call.submerged_volume) and call.values[23] > 0.0 and call.values[23] < 1.0);
+            coverage.hit("partially submerged child", call.kind == @backingInt(Call.submerged_volume) and call.values[23] > 0.0 and call.values[23] < 1.0);
         coverage.hit("ray hit", z.ray_hit != 0);
         coverage.hit("ray miss", z.ray_hit == 0 and z.state.num_sub_shapes > 0);
         coverage.hit("ray hits", z.num_ray_hits > 1);

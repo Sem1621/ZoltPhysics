@@ -629,13 +629,13 @@ test "TestSensorVsSubShapes" {
     defer shape_settings.deinit();
     var shape1 = Ref(ShapeSettings).init((try BoxShapeSettings.create(allocator, Vec3.replicate(0.4), .{})).asShapeSettings());
     defer shape1.deinit();
-    shape1.get().?.user_data = @intFromEnum(UserData.bottom);
+    shape1.get().?.user_data = @backingInt(UserData.bottom);
     var shape2 = Ref(ShapeSettings).init((try BoxShapeSettings.create(allocator, Vec3.replicate(0.4), .{})).asShapeSettings());
     defer shape2.deinit();
-    shape2.get().?.user_data = @intFromEnum(UserData.middle);
+    shape2.get().?.user_data = @backingInt(UserData.middle);
     var shape3 = Ref(ShapeSettings).init((try BoxShapeSettings.create(allocator, Vec3.replicate(0.4), .{})).asShapeSettings());
     defer shape3.deinit();
-    shape3.get().?.user_data = @intFromEnum(UserData.top);
+    shape3.get().?.user_data = @backingInt(UserData.top);
     try compound_settings.base.addShape(Vec3.init(0, -1.0, 0), Quat.identity(), shape1.get(), .{});
     try compound_settings.base.addShape(Vec3.init(0, 0.0, 0), Quat.identity(), shape2.get(), .{});
     try compound_settings.base.addShape(Vec3.init(0, 1.0, 0), Quat.identity(), shape3.get(), .{});
@@ -686,7 +686,7 @@ test "TestSensorVsSubShapes" {
         try expect(entry.body1.eql(sensor_id));
         try expect(entry.manifold.sub_shape_id1.eql(SubShapeID.empty));
         try expect(entry.body2.eql(compound_body));
-        const user_data: UserData = @enumFromInt(shape.get().?.getSubShapeUserData(entry.manifold.sub_shape_id2));
+        const user_data: UserData = @fromBackingInt(@intCast(shape.get().?.getSubShapeUserData(entry.manifold.sub_shape_id2)));
         try expect(user_data == expected[next].user_data);
 
         // Next expected event

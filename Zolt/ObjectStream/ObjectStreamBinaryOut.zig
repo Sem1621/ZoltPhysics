@@ -46,7 +46,7 @@ pub const ObjectStreamBinaryOut = struct {
     }
 
     pub fn writeDataType(self: *ObjectStreamBinaryOut, data_type: OSDataType) Writer.Error!void {
-        try self.writer.writeInt(u32, @intFromEnum(data_type), .little);
+        try self.writer.writeInt(u32, @backingInt(data_type), .little);
     }
 
     pub fn writeIdentifier(self: *ObjectStreamBinaryOut, identifier: Identifier) Writer.Error!void {

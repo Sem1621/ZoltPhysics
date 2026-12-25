@@ -139,7 +139,7 @@ pub const MutableCompoundShape = struct {
     pub const overrides = .{ .castRay, .castRayCollector, .collidePoint, .collectTransformedShapes, .getIntersectingSubShapes, .getIntersectingSubShapesOrientedBox, .saveBinaryState, .getStats, .restoreBinaryState };
 
     /// Bounding boxes of 4 sub shapes in structure of arrays format (private in Jolt)
-    pub const Bounds = extern struct {
+    pub const Bounds = struct {
         min_x: Vec4,
         min_y: Vec4,
         min_z: Vec4,

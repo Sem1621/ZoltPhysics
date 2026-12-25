@@ -309,9 +309,9 @@ const CapsulesParityFilter = struct {
 
     pub fn shouldCollide(self: *const CapsulesParityFilter, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.calls += 1;
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
-        return @intFromEnum(shape2.getSubType()) != self.reject_sub_type;
+        return @backingInt(shape2.getSubType()) != self.reject_sub_type;
     }
 };
 
@@ -449,12 +449,12 @@ fn zoltCreateInfo(allocator: Allocator, desc: ShapeDesc, shape: ?*const Shape) [
         else => {},
     }
     if (shape) |s| {
-        info[2] = @intFromEnum(s.getSubType());
+        info[2] = @backingInt(s.getSubType());
         info[3] = @truncate(s.getUserData());
         if (s.getType() == .convex)
             info[4] = @bitCast(s.cast(ConvexShape).getDensity());
         if (s.getType() == .decorated)
-            info[5] = @intFromEnum(s.cast(DecoratedShape).getInnerShape().?.getSubType());
+            info[5] = @backingInt(s.cast(DecoratedShape).getInnerShape().?.getSubType());
     }
     return info;
 }
@@ -478,7 +478,7 @@ fn zoltProperties(shape: *const Shape, input: *const PropertiesInput) Properties
     o.scale_valid = arr3(shape.makeScaleValid(scale));
     o.surface_normal = arr3(shape.getSurfaceNormal(.empty, vec3(input.point)));
     const leaf = shape.getLeafShape(.empty);
-    o.leaf_sub_type = if (leaf.shape) |l| @intFromEnum(l.getSubType()) else 0xffffffff;
+    o.leaf_sub_type = if (leaf.shape) |l| @backingInt(l.getSubType()) else 0xffffffff;
     o.leaf_remainder = leaf.remainder.getValue();
     o.sub_shape_user_data = @truncate(shape.getSubShapeUserData(.empty));
     o.material = materialCode(shape.getMaterial(.empty));
@@ -1029,7 +1029,7 @@ test "Capsules parity: support functions of every mode" {
         for ([_]ConvexShape.SupportMode{ .exclude_convex_radius, .include_convex_radius, .default }) |mode| {
             var jolt_points: [8 * 3]f32 = @splat(0);
             var jolt_radius: f32 = 0.0;
-            const jolt_convex = jolt.jolt_capsules_support(&desc, @intFromEnum(mode), &scale, &directions, 8, &jolt_points, &jolt_radius);
+            const jolt_convex = jolt.jolt_capsules_support(&desc, @backingInt(mode), &scale, &directions, 8, &jolt_points, &jolt_radius);
             var zolt_points: [8 * 3]f32 = @splat(0);
             var zolt_radius: f32 = 0.0;
             const zolt_convex: c_int = @intFromBool(shape.get().?.getType() == .convex);
@@ -1108,7 +1108,7 @@ test "Capsules parity: CastRay (single hit and collectors) and CollidePoint" {
         }
         // The filter rejects the shape (a capsule, a tapered capsule or the sphere inside a RotatedTranslatedShape), another
         // sub type or nothing
-        const sub_type = @intFromEnum(shape.get().?.getLeafShape(.empty).shape.?.getSubType());
+        const sub_type = @backingInt(shape.get().?.getLeafShape(.empty).shape.?.getSubType());
         const reject_sub_type: u32 = switch (gen.index(4)) {
             0, 1 => sub_type,
             2 => sub_type ^ 1,

@@ -820,7 +820,7 @@ fn convexSupport(transform: Mat44, point_in: P, triangle_in: [9]f32, polygon_in:
     for (supports, &result.supports) |s, *out|
         out.* = arr3(s);
 
-    var faces = [_]StaticArray(Vec3, 32){.empty} ** (num_faces - 1);
+    var faces: [num_faces - 1]StaticArray(Vec3, 32) = @splat(.empty);
     try triangle.getSupportingFace(direction, &faces[0]);
     try polygon.getSupportingFace(direction, &faces[1]);
     try transformed_triangle.getSupportingFace(direction, &faces[2]);
@@ -920,7 +920,7 @@ fn checkHull(checker: *Checker, positions: []const P, idx1: i32, idx2: i32, idx3
     var zolt_edges: ConvexHullBuilder2D.Edges = .empty;
     defer zolt_edges.deinit(std.testing.allocator);
     var actual = std.mem.zeroes(HullResult);
-    actual.result = @intFromEnum(try builder.initialize(idx1, idx2, idx3, max_vertices, tolerance, &zolt_edges));
+    actual.result = @backingInt(try builder.initialize(idx1, idx2, idx3, max_vertices, tolerance, &zolt_edges));
     actual.num_edges = @intCast(zolt_edges.items.len);
     @memcpy(actual.edges[0..zolt_edges.items.len], zolt_edges.items);
 

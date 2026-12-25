@@ -91,7 +91,7 @@ pub const DebugRendererPlayback = struct {
             if (stream.isEOF() or stream.isFailed())
                 break;
 
-            if (command == @intFromEnum(Command.create_batch)) {
+            if (command == @backingInt(Command.create_batch)) {
                 var id: u32 = 0;
                 stream.read(&id);
 
@@ -105,7 +105,7 @@ pub const DebugRendererPlayback = struct {
                 try checkStream(stream);
 
                 try self.insertBatch(id, self.renderer.createTriangleBatch(triangles));
-            } else if (command == @intFromEnum(Command.create_batch_indexed)) {
+            } else if (command == @backingInt(Command.create_batch_indexed)) {
                 var id: u32 = 0;
                 stream.read(&id);
 
@@ -127,7 +127,7 @@ pub const DebugRendererPlayback = struct {
                 try checkStream(stream);
 
                 try self.insertBatch(id, self.renderer.createTriangleBatchIndexed(vertices, indices));
-            } else if (command == @intFromEnum(Command.create_geometry)) {
+            } else if (command == @backingInt(Command.create_geometry)) {
                 var geometry_id: u32 = 0;
                 stream.read(&geometry_id);
 
@@ -163,7 +163,7 @@ pub const DebugRendererPlayback = struct {
 
                     try geometry.lods.append(self.allocator, .{ .triangle_batch = batch, .distance = distance });
                 }
-            } else if (command == @intFromEnum(Command.end_frame)) {
+            } else if (command == @backingInt(Command.end_frame)) {
                 const frame = try self.frames.addOne(self.allocator);
                 frame.* = .{};
 
@@ -187,7 +187,7 @@ pub const DebugRendererPlayback = struct {
                     stream.read(&triangle.v2);
                     stream.read(&triangle.v3);
                     stream.read(&triangle.color);
-                    triangle.cast_shadow = @enumFromInt(readInt(stream));
+                    triangle.cast_shadow = @fromBackingInt(@intCast(readInt(stream)));
                     if (streamEnded(stream)) return cutElements(&frame.triangles, i);
                 }
 
@@ -217,9 +217,9 @@ pub const DebugRendererPlayback = struct {
                     stream.read(&geom.model_matrix);
                     stream.read(&geom.model_color);
                     stream.read(&geom.geometry_id);
-                    geom.cull_mode = @enumFromInt(readInt(stream));
-                    geom.cast_shadow = @enumFromInt(readInt(stream));
-                    geom.draw_mode = @enumFromInt(readInt(stream));
+                    geom.cull_mode = @fromBackingInt(@intCast(readInt(stream)));
+                    geom.cast_shadow = @fromBackingInt(@intCast(readInt(stream)));
+                    geom.draw_mode = @fromBackingInt(@intCast(readInt(stream)));
                     if (streamEnded(stream)) return cutElements(&frame.geometries, i);
                 }
             } else {
@@ -510,7 +510,7 @@ test "DebugRendererPlayback: a stream cut short keeps the frames and the frame e
     try boundaries.append(allocator, out.written().len);
     for (0..2) |_| {
         try frame_starts.append(allocator, out.written().len);
-        s.write(@intFromEnum(Command.end_frame));
+        s.write(@backingInt(Command.end_frame));
         s.write(@as(u32, 2));
         for (0..2) |_| {
             s.write(RVec3.zero());
@@ -574,14 +574,14 @@ test "DebugRendererPlayback: a stream cut short keeps the frames and the frame e
 }
 
 fn writeBatch(stream: StreamOut, id: u32, triangles: []const Triangle) void {
-    stream.write(@intFromEnum(Command.create_batch));
+    stream.write(@backingInt(Command.create_batch));
     stream.write(id);
     stream.write(@as(u32, @intCast(triangles.len)));
     stream.writeBytes(std.mem.sliceAsBytes(triangles));
 }
 
 fn writeGeometry(stream: StreamOut, id: u32, batch_ids: []const u32) void {
-    stream.write(@intFromEnum(Command.create_geometry));
+    stream.write(@backingInt(Command.create_geometry));
     stream.write(id);
     stream.write(Vec3.zero());
     stream.write(Vec3.one());
@@ -593,7 +593,7 @@ fn writeGeometry(stream: StreamOut, id: u32, batch_ids: []const u32) void {
 }
 
 fn writeFrame(stream: StreamOut, geometry_id: u32, draw_mode: i32) void {
-    stream.write(@intFromEnum(Command.end_frame));
+    stream.write(@backingInt(Command.end_frame));
     stream.write(@as(u32, 0)); // Lines
     stream.write(@as(u32, 0)); // Triangles
     stream.write(@as(u32, 0)); // Texts
@@ -631,7 +631,7 @@ test "DebugRendererPlayback: UB7, unknown IDs and ID 0; Jolt's insert and operat
     try parseBytes(&playback, out.written());
     playback.drawFrame(0);
     try std.testing.expectEqual(@as(usize, 1), renderer.num_lod_triangles); // LOD 0 is empty, LOD 1 is the first batch 7
-    try std.testing.expectEqual(@as(i32, 5), @intFromEnum(renderer.last_draw_mode));
+    try std.testing.expectEqual(@as(i32, 5), @backingInt(renderer.last_draw_mode));
 
     // A frame that draws a geometry that the stream never defines: drawFrame skips it (Jolt looks the ID up there, UB7)
     writeFrame(s, 2, 0);

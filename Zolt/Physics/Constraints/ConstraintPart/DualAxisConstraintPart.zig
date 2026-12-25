@@ -3,7 +3,7 @@
 //!
 //! - The out parameter of the private CalculateLagrangeMultiplier is its return value.
 //! - `Vec2 = Vector<2>` and `Mat22 = Matrix<2, 2>` are `Vector(2)` and `Matrix(2, 2)`; `mat(r, c) = x` is `set(r, c, x)`.
-//! - `JPH_IF_DEBUG(mInvI1_R1PlusUxN1 = Vec3::sNaN();)` is `if (builtin.mode == .Debug)`.
+//! - `JPH_IF_DEBUG(mInvI1_R1PlusUxN1 = Vec3::sNaN();)` is `if (builtin.mode == .debug)`.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -126,8 +126,8 @@ pub const DualAxisConstraintPart = struct {
             inv_effective_mass.set(1, 0, self.r1_plus_u_x_n2.dot(self.inv_i1_r1_plus_u_x_n1));
             inv_effective_mass.set(1, 1, mp1.getInverseMass() + self.r1_plus_u_x_n2.dot(self.inv_i1_r1_plus_u_x_n2));
         } else {
-            if (builtin.mode == .Debug) self.inv_i1_r1_plus_u_x_n1 = Vec3.nan();
-            if (builtin.mode == .Debug) self.inv_i1_r1_plus_u_x_n2 = Vec3.nan();
+            if (builtin.mode == .debug) self.inv_i1_r1_plus_u_x_n1 = Vec3.nan();
+            if (builtin.mode == .debug) self.inv_i1_r1_plus_u_x_n2 = Vec3.nan();
 
             inv_effective_mass = Mat22.zero();
         }
@@ -143,8 +143,8 @@ pub const DualAxisConstraintPart = struct {
             inv_effective_mass.set(1, 0, inv_effective_mass.get(1, 0) + self.r2_x_n2.dot(self.inv_i2_r2_x_n1));
             inv_effective_mass.set(1, 1, inv_effective_mass.get(1, 1) + (mp2.getInverseMass() + self.r2_x_n2.dot(self.inv_i2_r2_x_n2)));
         } else {
-            if (builtin.mode == .Debug) self.inv_i2_r2_x_n1 = Vec3.nan();
-            if (builtin.mode == .Debug) self.inv_i2_r2_x_n2 = Vec3.nan();
+            if (builtin.mode == .debug) self.inv_i2_r2_x_n1 = Vec3.nan();
+            if (builtin.mode == .debug) self.inv_i2_r2_x_n2 = Vec3.nan();
         }
 
         if (!self.effective_mass.setInversed(inv_effective_mass))

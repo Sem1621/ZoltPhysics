@@ -272,7 +272,7 @@ var jolt_buffer2: [1 << 20]u8 = undefined;
 
 /// jolt_sb_settings_bytes into jolt_buffer
 fn joltSettingsBytes(kind: SettingsKind, seed: u32, counts: *[11]u32) ![]const u8 {
-    const size = jolt.jolt_sb_settings_bytes(@intFromEnum(kind), seed, &jolt_buffer, jolt_buffer.len, counts);
+    const size = jolt.jolt_sb_settings_bytes(@backingInt(kind), seed, &jolt_buffer, jolt_buffer.len, counts);
     if (size == 0xFFFFFFFF) return error.JoltSettingsBytes;
     return jolt_buffer[0..size];
 }
@@ -741,8 +741,8 @@ fn zoltCreateBody(allocator: Allocator, system: *PhysicsSystem, bpl_interface: *
     r.volume = mp.getVolume();
     r.object_layer = body.getObjectLayer();
     r.broad_phase_layer = body.getBroadPhaseLayer().getValue();
-    r.motion_type = @intFromEnum(body.getMotionType());
-    r.motion_quality = @intFromEnum(mp.base.getMotionQuality());
+    r.motion_type = @backingInt(body.getMotionType());
+    r.motion_quality = @backingInt(mp.base.getMotionQuality());
     r.allow_sleeping = @intFromBool(mp.base.getAllowSleeping());
     r.is_soft_body = @intFromBool(body.isSoftBody());
     r.num_iterations = mp.getNumIterations();
@@ -753,7 +753,7 @@ fn zoltCreateBody(allocator: Allocator, system: *PhysicsSystem, bpl_interface: *
     r.num_vertices = @intCast(mp.getVertices().len);
     r.num_rods = @intCast(last_shared.rod_stretch_shear_constraints.items.len);
     r.settings_ref_count = last_shared.getRefCount();
-    r.shape_sub_type = @intFromEnum(body.getShape().getSubType());
+    r.shape_sub_type = @backingInt(body.getShape().getSubType());
     r.enable_skin_constraints = @intFromBool(mp.getEnableSkinConstraints());
     r.num_rod_states = @intCast(mp.rod_states.items.len);
     r.num_skin_states = @intCast(mp.skin_state.items.len);

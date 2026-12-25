@@ -190,7 +190,7 @@ test "SpringSettings restores any mode byte, like Jolt's uint8 enum" {
         var restored: SpringSettings = .{};
         restored.restoreBinaryState(recorder.recorder().streamIn());
         try testing.expect(!recorder.isFailed());
-        try testing.expectEqual(mode_byte, @intFromEnum(restored.mode));
+        try testing.expectEqual(mode_byte, @backingInt(restored.mode));
         try testing.expect(!restored.hasStiffness());
         // Not ESpringMode::FrequencyAndDamping, so the damping makes the spring active
         try testing.expect(restored.hasStiffnessOrDamping());

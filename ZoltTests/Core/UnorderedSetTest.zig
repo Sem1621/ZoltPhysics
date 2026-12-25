@@ -38,7 +38,7 @@ test "TestUnorderedSet" {
 
     // Validate all elements are visited by a visitor
     var count: i32 = 0;
-    var visited = [_]bool{false} ** 10;
+    var visited: [10]bool = @splat(false);
     var const_it = set.constIterator();
     while (const_it.next()) |i| {
         visited[@intCast(i.*)] = true;

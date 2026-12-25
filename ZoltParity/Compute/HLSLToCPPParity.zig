@@ -16,6 +16,7 @@ const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
 const specialFloat = @import("ComputeParity.zig").specialFloat;
 const inputFloat = @import("ComputeParity.zig").inputFloat;
+const Reflection = zolt.Reflection;
 
 const hlsl = zolt.HLSLToCPP;
 
@@ -136,18 +137,18 @@ extern fn jolt_hlsl_misc_op(op: u32, in: [*]const HLSLOpInput, out: [*]HLSLOpOut
 const count = 20_000;
 
 fn dim(comptime T: type) u32 {
-    return @typeInfo(T).@"struct".fields.len;
+    return @typeInfo(T).@"struct".field_names.len;
 }
 
 fn load(comptime T: type, values: anytype) T {
     var v: T = undefined;
-    inline for (@typeInfo(T).@"struct".fields, 0..) |field, k|
+    inline for (Reflection.structFields(T), 0..) |field, k|
         @field(v, field.name) = values[k];
     return v;
 }
 
 fn store(v: anytype, out: anytype) void {
-    inline for (@typeInfo(@TypeOf(v)).@"struct".fields, 0..) |field, k|
+    inline for (Reflection.structFields(@TypeOf(v)), 0..) |field, k|
         out[k] = @field(v, field.name);
 }
 
@@ -430,7 +431,7 @@ fn compareOp(checker: *fw.Checker, type_name: []const u8, op: anytype, inputs: [
 
 test "HLSLToCPPParity: the operation tables match" {
     inline for (.{ FloatVectorOp, IntVectorOp, MiscOp }, 0..) |Op, family| {
-        const fields = @typeInfo(Op).@"enum".fields;
+        const fields = Reflection.enumFields(Op);
         inline for (fields) |field| {
             const name = jolt_hlsl_op_name(family, field.value) orelse return error.MissingOperation;
             try std.testing.expectEqualStrings(field.name, std.mem.span(name));
@@ -452,14 +453,14 @@ test "HLSLToCPPParity: float2, float3 and float4 operators and functions" {
     defer allocator.free(jolt_out);
 
     inline for (.{ hlsl.float2, hlsl.float3, hlsl.float4 }) |T| {
-        for (0..@typeInfo(FloatVectorOp).@"enum".fields.len) |op_index| {
-            const op: FloatVectorOp = @enumFromInt(op_index);
+        for (0..@typeInfo(FloatVectorOp).@"enum".field_names.len) |op_index| {
+            const op: FloatVectorOp = @fromBackingInt(@intCast(op_index));
             for (inputs, zolt_out) |*in, *z| {
                 in.* = randomInput(&rng, false, .vector);
                 z.* = floatVectorOp(T, op, in.*);
             }
             @memset(jolt_out, .{});
-            jolt_hlsl_float_vector_op(dim(T), @intFromEnum(op), inputs.ptr, jolt_out.ptr, count);
+            jolt_hlsl_float_vector_op(dim(T), @backingInt(op), inputs.ptr, jolt_out.ptr, count);
             compareOp(&checker, @typeName(T), op, inputs, zolt_out, jolt_out);
         }
     }
@@ -479,8 +480,8 @@ test "HLSLToCPPParity: uint3, uint4, int3 and int4 operators and functions" {
     defer allocator.free(jolt_out);
 
     inline for (.{ hlsl.uint3, hlsl.uint4, hlsl.int3, hlsl.int4 }, 0..) |T, type_index| {
-        for (0..@typeInfo(IntVectorOp).@"enum".fields.len) |op_index| {
-            const op: IntVectorOp = @enumFromInt(op_index);
+        for (0..@typeInfo(IntVectorOp).@"enum".field_names.len) |op_index| {
+            const op: IntVectorOp = @fromBackingInt(@intCast(op_index));
             const signed = hlsl.Scalar(T) == i32;
             // Signed arithmetic gets small operands (no overflow); min, max, clamp, ==, get and set any value
             const small = signed and switch (op) {
@@ -504,7 +505,7 @@ test "HLSLToCPPParity: uint3, uint4, int3 and int4 operators and functions" {
                 z.* = intVectorOp(T, op, in.*);
             }
             @memset(jolt_out, .{});
-            jolt_hlsl_int_vector_op(type_index, @intFromEnum(op), inputs.ptr, jolt_out.ptr, count);
+            jolt_hlsl_int_vector_op(type_index, @backingInt(op), inputs.ptr, jolt_out.ptr, count);
             compareOp(&checker, @typeName(T), op, inputs, zolt_out, jolt_out);
         }
     }
@@ -523,8 +524,8 @@ test "HLSLToCPPParity: swizzles, constructors, conversions and scalar functions"
     const jolt_out = try allocator.alloc(HLSLOpOutput, count);
     defer allocator.free(jolt_out);
 
-    for (0..@typeInfo(MiscOp).@"enum".fields.len) |op_index| {
-        const op: MiscOp = @enumFromInt(op_index);
+    for (0..@typeInfo(MiscOp).@"enum".field_names.len) |op_index| {
+        const op: MiscOp = @fromBackingInt(@intCast(op_index));
         const floats: FloatOperands = switch (op) {
             .to_int, .to_uint, .i3_from_float3, .i4_from_float4 => .conversion,
             .u3_from_float3 => .uint_range,
@@ -536,7 +537,7 @@ test "HLSLToCPPParity: swizzles, constructors, conversions and scalar functions"
             z.* = miscOp(op, in.*);
         }
         @memset(jolt_out, .{});
-        jolt_hlsl_misc_op(@intFromEnum(op), inputs.ptr, jolt_out.ptr, count);
+        jolt_hlsl_misc_op(@backingInt(op), inputs.ptr, jolt_out.ptr, count);
         compareOp(&checker, "", op, inputs, zolt_out, jolt_out);
     }
     try checker.finish();

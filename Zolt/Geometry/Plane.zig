@@ -10,7 +10,7 @@ const Vec3 = @import("../Math/Vec3.zig").Vec3;
 const Vec4 = @import("../Math/Vec4.zig").Vec4;
 
 /// An infinite plane described by the formula X . Normal + Constant = 0.
-pub const Plane = extern struct {
+pub const Plane = struct {
     // JPH_OBJECT_STREAM friend CreateRTTIPlane (JPH_IMPLEMENT_SERIALIZABLE_OUTSIDE_CLASS): ObjectStream/TypeDeclarations.zig
 
     /// XYZ = normal, W = constant, plane: x . normal + constant = 0

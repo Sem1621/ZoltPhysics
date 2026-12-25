@@ -73,7 +73,7 @@ fn makeCharacter(allocator: Allocator, system: *PhysicsSystem, max_slope_angle: 
 }
 
 fn setGround(base: *CharacterBase, g: *const CBGround) void {
-    base.ground_state = @enumFromInt(@as(i32, @bitCast(g.state)));
+    base.ground_state = @fromBackingInt(@intCast(@as(i32, @bitCast(g.state))));
     base.ground_body_id = .{ .id = g.body_id };
     base.ground_body_sub_shape_id = .{ .value = g.sub_shape_id };
     base.ground_position = RVec3.init(g.position[0], g.position[1], g.position[2]);
@@ -86,7 +86,7 @@ fn getGround(base: *const CharacterBase) CBGround {
     const n = base.getGroundNormal();
     const v = base.getGroundVelocity();
     return .{
-        .state = @bitCast(@intFromEnum(base.getGroundState())),
+        .state = @bitCast(@backingInt(base.getGroundState())),
         .body_id = base.getGroundBodyID().getIndexAndSequenceNumber(),
         .sub_shape_id = base.getGroundSubShapeID().getValue(),
         .position = .{ p.getX(), p.getY(), p.getZ() },
@@ -253,7 +253,7 @@ test "CharacterBase SaveState bytes and cross RestoreState" {
 test "CharacterBase sToString" {
     var text: [32]u8 = undefined;
     for (std.enums.values(CharacterBase.GroundState)) |state| {
-        const length = jolt.jolt_cb_to_string(@bitCast(@intFromEnum(state)), &text, text.len);
+        const length = jolt.jolt_cb_to_string(@bitCast(@backingInt(state)), &text, text.len);
         try std.testing.expectEqualStrings(text[0..length], CharacterBase.toString(state));
     }
 }

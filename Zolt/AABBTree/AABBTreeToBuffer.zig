@@ -74,10 +74,10 @@ pub fn AABBTreeToBuffer(comptime TriangleCodec: type, comptime NodeCodec: type) 
                 error.NodeMemoryEstimateIncorrect => return "Internal Error: Node memory estimate was incorrect, memory corruption!",
                 error.TreeMemoryEstimateIncorrect => return "Internal Error: Tree memory estimate was incorrect, memory corruption!",
                 else => {
-                    inline for (@typeInfo(NodeCodec.Error).error_set.?) |e|
-                        if (err == @field(anyerror, e.name)) return NodeCodec.errorMessage(@field(NodeCodec.Error, e.name));
-                    inline for (@typeInfo(TriangleCodec.Error).error_set.?) |e|
-                        if (err == @field(anyerror, e.name)) return TriangleCodec.errorMessage(@field(TriangleCodec.Error, e.name));
+                    inline for (@typeInfo(NodeCodec.Error).error_set.error_names.?) |name|
+                        if (err == @field(anyerror, name)) return NodeCodec.errorMessage(@field(NodeCodec.Error, name));
+                    inline for (@typeInfo(TriangleCodec.Error).error_set.error_names.?) |name|
+                        if (err == @field(anyerror, name)) return TriangleCodec.errorMessage(@field(TriangleCodec.Error, name));
                     unreachable;
                 },
             }

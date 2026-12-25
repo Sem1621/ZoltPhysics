@@ -130,6 +130,7 @@ const DeterminismLog = @import("../DeterminismLog.zig");
 const PhysicsUpdateError = @import("../EPhysicsUpdateError.zig").PhysicsUpdateError;
 const PhysicsUpdateContext = @import("../PhysicsUpdateContext.zig").PhysicsUpdateContext;
 const StateRecorderFile = @import("../StateRecorder.zig");
+const Reflection = @import("../../Core/Reflection.zig");
 const StateRecorder = StateRecorderFile.StateRecorder;
 const StateRecorderFilter = StateRecorderFile.StateRecorderFilter;
 
@@ -2124,7 +2125,7 @@ pub const ContactConstraintManager = struct {
         if (comptime type1 != .static) {
             v.linear_velocity1 = motion_properties1.?.getLinearVelocity();
             v.angular_velocity1 = motion_properties1.?.getAngularVelocity();
-        } else if (builtin.mode == .Debug) {
+        } else if (builtin.mode == .debug) {
             v.linear_velocity1 = Vec3.nan();
             v.angular_velocity1 = Vec3.nan();
         }
@@ -2132,7 +2133,7 @@ pub const ContactConstraintManager = struct {
         if (comptime type2 != .static) {
             v.linear_velocity2 = motion_properties2.?.getLinearVelocity();
             v.angular_velocity2 = motion_properties2.?.getAngularVelocity();
-        } else if (builtin.mode == .Debug) {
+        } else if (builtin.mode == .debug) {
             v.linear_velocity2 = Vec3.nan();
             v.angular_velocity2 = Vec3.nan();
         }
@@ -2583,7 +2584,7 @@ test "ContactConstraintManager: the constraint counter has its own cache line" {
     const counter = @offsetOf(CCM, counter_name) + @offsetOf(CCM.ConstraintCounter, "value");
     const line_begin = counter / line * line;
     var shared: usize = 0;
-    inline for (@typeInfo(CCM).@"struct".fields) |field| {
+    inline for (Reflection.structFields(CCM)) |field| {
         const begin = @offsetOf(CCM, field.name);
         const end = begin + @sizeOf(field.type);
         if (comptime !std.mem.eql(u8, field.name, counter_name) and end > begin and begin < line_begin + line and end > line_begin) {
@@ -2608,7 +2609,7 @@ test "ContactConstraintManager: simd_lanes takes free bytes at the end" {
     // Right behind write_cache, the last of the 8 byte aligned fields
     try std.testing.expectEqual(@offsetOf(CCM, "write_cache") + @sizeOf(@FieldType(CCM, "write_cache")), lanes_begin);
     var end: usize = 0;
-    inline for (@typeInfo(CCM).@"struct".fields) |field| {
+    inline for (Reflection.structFields(CCM)) |field| {
         end = @max(end, @offsetOf(CCM, field.name) + @sizeOf(field.type));
         if (comptime !std.mem.eql(u8, field.name, "simd_lanes") and !std.mem.eql(u8, field.name, "max_constraints") and !std.mem.eql(u8, field.name, "cache_write_idx"))
             try std.testing.expect(@offsetOf(CCM, field.name) < lanes_begin);

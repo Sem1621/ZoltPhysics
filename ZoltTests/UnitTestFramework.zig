@@ -79,7 +79,7 @@ fn isCloseValue(lhs: anytype, rhs: @TypeOf(lhs), tolerance: f64) bool {
         const tol_sq: f32 = @floatCast(max_dist_sq);
         return lhs.isClose(rhs, .{ .max_dist_sq = tol_sq }) or lhs.isClose(rhs.negate(), .{ .max_dist_sq = tol_sq });
     }
-    const Opts = @typeInfo(@TypeOf(T.isClose)).@"fn".params[2].type.?;
+    const Opts = @typeInfo(@TypeOf(T.isClose)).@"fn".param_types[2].?;
     const DistType = @FieldType(Opts, "max_dist_sq");
     return lhs.isClose(rhs, .{ .max_dist_sq = @as(DistType, @floatCast(max_dist_sq)) });
 }

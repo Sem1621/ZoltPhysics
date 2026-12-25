@@ -27,6 +27,7 @@
 const std = @import("std");
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
+const Reflection = zolt.Reflection;
 
 const Allocator = std.mem.Allocator;
 const Body = zolt.Body;
@@ -65,7 +66,7 @@ const jolt = struct {
 /// Must match LISBodyDesc in LargeIslandSplitterReference.cpp
 const LISBodyDesc = extern struct {
     /// EMotionType
-    motion_type: u32 = @intFromEnum(MotionType.dynamic),
+    motion_type: u32 = @backingInt(MotionType.dynamic),
     activate: u32 = 1,
     velocity_steps: u32 = 0,
     position_steps: u32 = 0,
@@ -241,13 +242,13 @@ fn logPrepared(log: *Log, splitter: *LargeIslandSplitter) void {
         log.w64(status);
         if (status == Splits.status_item_mask) { // The other fields are not initialized yet
             var split_batch: Splits.SplitBatch = undefined;
-            log.w(0xF0000000 | @as(u32, @intFromEnum(s.fetchNextBatch(&split_batch))));
+            log.w(0xF0000000 | @as(u32, @backingInt(s.fetchNextBatch(&split_batch))));
             log.w64(s.status.load(.monotonic));
         }
     }
 
     var batch: LargeIslandSplitter.Batch = undefined;
-    log.w(0xF0000000 | @as(u32, @intFromEnum(splitter.fetchNextBatch(&batch))));
+    log.w(0xF0000000 | @as(u32, @backingInt(splitter.fetchNextBatch(&batch))));
 }
 
 /// LISWorld on the Zolt side (initialized in place)
@@ -280,7 +281,7 @@ const World = struct {
 
         // Bodies
         for (desc.bodies[0..desc.num_bodies]) |b| {
-            const motion_type: MotionType = @enumFromInt(b.motion_type);
+            const motion_type: MotionType = @fromBackingInt(@intCast(b.motion_type));
             var settings = BodyCreationSettings.initWithShape(self.shape.get().?, RVec3.zero(), Quat.identity(), motion_type, if (motion_type == .static) 0 else 1);
             defer settings.deinit();
             settings.num_velocity_steps_override = b.velocity_steps;
@@ -437,7 +438,7 @@ const World = struct {
             if (fetch) {
                 var batch: LargeIslandSplitter.Batch = undefined;
                 const status = self.splitter.fetchNextBatch(&batch);
-                log.w(0xF0000000 | @as(u32, @intFromEnum(status)));
+                log.w(0xF0000000 | @as(u32, @backingInt(status)));
                 if (status == .batch_retrieved) {
                     log.w(batch.split_island_index);
                     log.w(offsetIn(indices, batch.constraints));
@@ -584,7 +585,7 @@ const Coverage = struct {
 
     fn check(self: *const Coverage, min_hits: u32) !void {
         var ok = true;
-        inline for (@typeInfo(Coverage).@"struct".fields) |field| {
+        inline for (Reflection.structFields(Coverage)) |field| {
             if (@field(self, field.name) < min_hits) {
                 std.debug.print("LargeIslandSplitter parity: coverage {s} = {d} < {d}\n", .{ field.name, @field(self, field.name), min_hits });
                 ok = false;
@@ -659,9 +660,9 @@ test "LargeIslandSplitter parity: layout of Splits" {
     }, values);
 }
 
-const static_body: LISBodyDesc = .{ .motion_type = @intFromEnum(MotionType.static), .activate = 0 };
-const kinematic_body: LISBodyDesc = .{ .motion_type = @intFromEnum(MotionType.kinematic) };
-const sleeping_kinematic_body: LISBodyDesc = .{ .motion_type = @intFromEnum(MotionType.kinematic), .activate = 0 };
+const static_body: LISBodyDesc = .{ .motion_type = @backingInt(MotionType.static), .activate = 0 };
+const kinematic_body: LISBodyDesc = .{ .motion_type = @backingInt(MotionType.kinematic) };
+const sleeping_kinematic_body: LISBodyDesc = .{ .motion_type = @backingInt(MotionType.kinematic), .activate = 0 };
 
 /// Random decisions for the order of the fetches and marks
 fn randomDecisions(scene: *Scene, rng: *fw.Rng, count: usize) void {
@@ -887,7 +888,7 @@ test "LargeIslandSplitter parity: AssignSplit and AssignToNonParallelSplit" {
         defer shape.deinit();
         var body_ptrs: [bodies.len]*Body = undefined;
         for (bodies, &body_ptrs) |b, *ptr| {
-            const motion_type: MotionType = @enumFromInt(b.motion_type);
+            const motion_type: MotionType = @fromBackingInt(@intCast(b.motion_type));
             var settings = BodyCreationSettings.initWithShape(shape.get().?, RVec3.zero(), Quat.identity(), motion_type, if (motion_type == .static) 0 else 1);
             defer settings.deinit();
             ptr.* = try body_manager.allocateBody(&settings);

@@ -343,7 +343,7 @@ pub const CharacterContactKey = extern struct {
 };
 
 /// Encapsulates a collision contact between a character and another rigid body / character
-pub const CharacterContact = extern struct {
+pub const CharacterContact = struct {
     /// The CharacterContactKey part (C++ base class)
     base: CharacterContactKey = .{},
     /// Position where the character makes contact
@@ -433,7 +433,7 @@ fn readBool(stream: *StateRecorder, value: *bool) void {
 
 /// Read an EMotionType byte (a value that is not a motion type becomes Static, see the file header)
 fn readMotionType(stream: *StateRecorder, value: *MotionType) void {
-    var raw: u8 = @intFromEnum(value.*);
+    var raw: u8 = @backingInt(value.*);
     stream.read(&raw);
     value.* = std.enums.fromInt(MotionType, raw) orelse .static;
 }
@@ -870,7 +870,7 @@ pub const CharacterVsCharacterCollisionSimple = struct {
     /// and Z.
     inline fn replayBounds(self: *const CharacterVsCharacterCollisionSimple, cache: ?*const CharacterBoundsCache, base_offset: RVec3, bounds: *AABox) bool {
         const cached = cache orelse return false;
-        if (cached.m.replay.bounds(cached.translation2(base_offset))) |replayed| {
+        if (cached.replayPtr().bounds(cached.translation2(base_offset))) |replayed| {
             bounds.* = replayed;
             return true;
         }
@@ -1074,11 +1074,14 @@ pub const CharacterVirtual = struct {
         const shape_offset = @offsetOf(CharacterVirtual, "shape_offset");
         const padding = @offsetOf(CharacterVirtual, "character_padding");
         std.debug.assert(@alignOf(CharacterVirtual) == 64 and cache == 0);
+        // std.ArrayList has a safety lock in builds with runtime safety: `active_contacts`, in front of the padding, is 8
+        // bytes larger there (the padding stays in the same cache line)
+        const safety_lock: usize = if (std.debug.runtime_safety) 8 else 0;
         if (@sizeOf(usize) == 8) {
             if (Core.double_precision) {
-                std.debug.assert(up == 416 and shape == 512 and position == 576 and rotation == 624 and shape_offset == 640 and padding == 792);
+                std.debug.assert(up == 416 and shape == 512 and position == 576 and rotation == 624 and shape_offset == 640 and padding == 792 + safety_lock);
             } else {
-                std.debug.assert(up == 352 and shape == 464 and rotation == 528 and position == 544 and shape_offset == 560 and padding == 712);
+                std.debug.assert(up == 352 and shape == 464 and rotation == 528 and position == 544 and shape_offset == 560 and padding == 712 + safety_lock);
                 const Layout = CharacterBoundsCache.Layout;
                 std.debug.assert((cache + @offsetOf(Layout, "shape")) / 64 == up / 64 and (cache + @offsetOf(Layout, "translation") + @sizeOf(Vec3) - 1) / 64 == up / 64);
             }
@@ -2142,7 +2145,7 @@ pub const CharacterVirtual = struct {
     }
 
     // A constraint that limits the movement of the character (an extern struct with Jolt's layout: temp memory)
-    const Constraint = extern struct {
+    const Constraint = struct {
         /// Contact that this constraint was generated from
         contact: *CharacterContact,
         /// Calculated time of impact (can be negative if penetrating)
@@ -2173,7 +2176,7 @@ pub const CharacterVirtual = struct {
             return lhs.toi < rhs.toi;
 
         // As a tie breaker sort static first so it has the most influence
-        return @intFromEnum(lhs.contact.motion_type_b) > @intFromEnum(rhs.contact.motion_type_b);
+        return @backingInt(lhs.contact.motion_type_b) > @backingInt(rhs.contact.motion_type_b);
     }
 
     // Collision collector that collects hits for CollideShape
@@ -3930,7 +3933,7 @@ test "CharacterContact: SaveState byte layout, RestoreState" {
     try testing.expectEqual(@as(usize, 12 + real_size + 36 + 8 + 1 + 4), data.len);
     try testing.expectEqual(@as(u32, 0x55), std.mem.readInt(u32, data[8..12], .little));
     const flags = data[12 + real_size + 44 ..];
-    try testing.expectEqualSlices(u8, &[_]u8{ @intFromEnum(MotionType.dynamic), 1, 1, 0, 0 }, flags);
+    try testing.expectEqualSlices(u8, &[_]u8{ @backingInt(MotionType.dynamic), 1, 1, 0, 0 }, flags);
 
     // Restore: the pointers, the user data and the back facing flag are not in the stream
     var restored: CharacterContact = .{ .character_b = @ptrFromInt(0x1000), .user_data = 7, .is_back_facing_contact = false };

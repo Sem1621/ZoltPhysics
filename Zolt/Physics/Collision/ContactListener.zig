@@ -303,10 +303,10 @@ test "ContactSettings, ValidateResult" {
     try std.testing.expect(settings.relative_angular_surface_velocity.eql(Vec3.zero()));
 
     // Ordered from the strongest accept to the strongest reject
-    try std.testing.expectEqual(@as(i32, 0), @intFromEnum(ValidateResult.accept_all_contacts_for_this_body_pair));
-    try std.testing.expectEqual(@as(i32, 1), @intFromEnum(ValidateResult.accept_contact));
-    try std.testing.expectEqual(@as(i32, 2), @intFromEnum(ValidateResult.reject_contact));
-    try std.testing.expectEqual(@as(i32, 3), @intFromEnum(ValidateResult.reject_all_contacts_for_this_body_pair));
+    try std.testing.expectEqual(@as(i32, 0), @backingInt(ValidateResult.accept_all_contacts_for_this_body_pair));
+    try std.testing.expectEqual(@as(i32, 1), @backingInt(ValidateResult.accept_contact));
+    try std.testing.expectEqual(@as(i32, 2), @backingInt(ValidateResult.reject_contact));
+    try std.testing.expectEqual(@as(i32, 3), @backingInt(ValidateResult.reject_all_contacts_for_this_body_pair));
 }
 
 test "ContactListener: default callbacks and an implementation" {

@@ -152,7 +152,7 @@ const assets = [_]Asset{
     .{ .path = "Assets/terrain2.bof", .class_name = "PhysicsScene" },
 };
 
-const debug = builtin.mode == .Debug;
+const debug = builtin.mode == .debug;
 
 /// Z2 on an asset with more allocations tests this many of them
 const max_asset_runs: usize = if (debug) 64 else 256;

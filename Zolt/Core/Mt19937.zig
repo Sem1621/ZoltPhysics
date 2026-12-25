@@ -134,10 +134,10 @@ fn independentBits(self: *Mt19937, comptime UInt: type, w: usize) UInt {
 /// smallest number of bits that can hold b - a and rejects values above b - a.
 pub fn uniformIntLibcxx(self: *Mt19937, comptime T: type, a: T, b: T) T {
     // _UIntType: uint32_t for types of at most 32 bits, the unsigned type otherwise
-    const UInt = if (@sizeOf(T) <= @sizeOf(u32)) u32 else std.meta.Int(.unsigned, @bitSizeOf(T));
+    const UInt = if (@sizeOf(T) <= @sizeOf(u32)) u32 else @Int(.unsigned, @bitSizeOf(T));
     const digits: usize = @bitSizeOf(UInt); // __dt
-    const rp: UInt = @as(UInt, @bitCast(@as(std.meta.Int(@typeInfo(T).int.signedness, digits), b))) -%
-        @as(UInt, @bitCast(@as(std.meta.Int(@typeInfo(T).int.signedness, digits), a))) +% 1;
+    const rp: UInt = @as(UInt, @bitCast(@as(@Int(@typeInfo(T).int.signedness, digits), b))) -%
+        @as(UInt, @bitCast(@as(@Int(@typeInfo(T).int.signedness, digits), a))) +% 1;
     if (rp == 1)
         return a;
     if (rp == 0)
@@ -150,12 +150,12 @@ pub fn uniformIntLibcxx(self: *Mt19937, comptime T: type, a: T, b: T) T {
         u = self.independentBits(UInt, w);
         if (u < rp) break;
     }
-    return fromUInt(T, u +% @as(UInt, @bitCast(@as(std.meta.Int(@typeInfo(T).int.signedness, digits), a))));
+    return fromUInt(T, u +% @as(UInt, @bitCast(@as(@Int(@typeInfo(T).int.signedness, digits), a))));
 }
 
 /// `static_cast<result_type>(u)`
 fn fromUInt(comptime T: type, u: anytype) T {
-    const Same = std.meta.Int(@typeInfo(T).int.signedness, @bitSizeOf(@TypeOf(u)));
+    const Same = @Int(@typeInfo(T).int.signedness, @bitSizeOf(@TypeOf(u)));
     return @truncate(@as(Same, @bitCast(u)));
 }
 

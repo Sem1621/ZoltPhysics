@@ -58,7 +58,7 @@ const VertexAttributes = extern struct {
     lra_max_distance_multiplier: f32,
 
     fn toZolt(a: VertexAttributes) S.VertexAttributes {
-        return .init(a.compliance, a.shear_compliance, a.bend_compliance, .{ .lra_type = @enumFromInt(a.lra_type), .lra_max_distance_multiplier = a.lra_max_distance_multiplier });
+        return .init(a.compliance, a.shear_compliance, a.bend_compliance, .{ .lra_type = @fromBackingInt(@intCast(a.lra_type)), .lra_max_distance_multiplier = a.lra_max_distance_multiplier });
     }
 };
 
@@ -816,7 +816,7 @@ fn generate(allocator: Allocator, g: *Gen, kind: Kind) !Case {
 
 /// Counts the hard cases that the generators reached (on the Zolt side)
 const Coverage = struct {
-    cases: [@typeInfo(Kind).@"enum".fields.len]u32 = @splat(0),
+    cases: [@typeInfo(Kind).@"enum".field_names.len]u32 = @splat(0),
     cube_cases: u32 = 0,
     /// CreateConstraints added the same edge as its last two edges (a closed mesh)
     duplicated_last_edges: u32 = 0,
@@ -876,7 +876,7 @@ const Coverage = struct {
 
     /// The classes of the attributes and the bend / LRA / Optimize combinations of a case
     fn addCase(self: *Coverage, c: *const Case) void {
-        self.cases[@intFromEnum(c.kind)] += 1;
+        self.cases[@backingInt(c.kind)] += 1;
         var has_lra = false;
         for (c.attributes.items) |a| {
             const class = struct {
@@ -1020,7 +1020,7 @@ fn zoltRun(allocator: Allocator, c: *const Case, coverage: *Coverage, t: *Transc
             .create_constraints, .create_constraints_defaults => {
                 try coverage.addEdgeSort(allocator, s);
                 if (op.kind == .create_constraints)
-                    try s.createConstraints(attributes, .{ .bend_type = @enumFromInt(op.bend_type), .angle_tolerance = op.value })
+                    try s.createConstraints(attributes, .{ .bend_type = @fromBackingInt(@intCast(op.bend_type)), .angle_tolerance = op.value })
                 else
                     try s.createConstraints(attributes, .{});
                 const e = s.edge_constraints.items;

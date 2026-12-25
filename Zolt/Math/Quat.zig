@@ -31,7 +31,7 @@ const Vec4 = @import("Vec4.zig").Vec4;
 /// it easy to extract the rotation axis of the quaternion:
 ///
 /// q = [cos(angle / 2), sin(angle / 2) * rotation_axis]
-pub const Quat = extern struct {
+pub const Quat = struct {
     /// 4 vector that stores [x, y, z, w] parts of the quaternion
     value: Vec4,
 

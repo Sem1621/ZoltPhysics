@@ -48,7 +48,7 @@ pub const NarrowPhaseStat = struct {
         const total_pct = 100.0 * @as(f64, @floatFromInt(total_ticks)) / @as(f64, @floatFromInt(ticks_100_pct));
         const total_pct_excl_children = 100.0 * @as(f64, @floatFromInt(total_ticks -% child_ticks)) / @as(f64, @floatFromInt(ticks_100_pct));
 
-        log.info("{s}, {s}, {s}, {d}, {f}, {f}, {f}, {d}", .{ name, sub_shape_type_names[@intFromEnum(type1)], sub_shape_type_names[@intFromEnum(type2)], num_queries, cppFloat(total_pct), cppFloat(total_pct_excl_children), cppFloat(total_pct_excl_children / @as(f64, @floatFromInt(num_queries))), self.hits_reported.load(.seq_cst) });
+        log.info("{s}, {s}, {s}, {d}, {f}, {f}, {f}, {d}", .{ name, sub_shape_type_names[@backingInt(type1)], sub_shape_type_names[@backingInt(type2)], num_queries, cppFloat(total_pct), cppFloat(total_pct_excl_children), cppFloat(total_pct_excl_children / @as(f64, @floatFromInt(num_queries))), self.hits_reported.load(.seq_cst) });
     }
 
     /// Trace the collected broadphase stats in CSV form.
@@ -59,23 +59,23 @@ pub const NarrowPhaseStat = struct {
         var total_ticks: u64 = 0;
         for (all_sub_shape_types) |t1|
             for (all_sub_shape_types) |t2| {
-                const collide_stat = &collide_shape[@intFromEnum(t1)][@intFromEnum(t2)];
+                const collide_stat = &collide_shape[@backingInt(t1)][@backingInt(t2)];
                 total_ticks +%= collide_stat.total_ticks.load(.seq_cst) -% collide_stat.child_ticks.load(.seq_cst);
 
-                const cast_stat = &cast_shape[@intFromEnum(t1)][@intFromEnum(t2)];
+                const cast_stat = &cast_shape[@backingInt(t1)][@backingInt(t2)];
                 total_ticks +%= cast_stat.total_ticks.load(.seq_cst) -% cast_stat.child_ticks.load(.seq_cst);
             };
 
         for (all_sub_shape_types) |t1|
             for (all_sub_shape_types) |t2| {
-                const stat = &collide_shape[@intFromEnum(t1)][@intFromEnum(t2)];
+                const stat = &collide_shape[@backingInt(t1)][@backingInt(t2)];
                 if (stat.num_queries.load(.seq_cst) > 0)
                     stat.reportStats("CollideShape", t1, t2, total_ticks);
             };
 
         for (all_sub_shape_types) |t1|
             for (all_sub_shape_types) |t2| {
-                const stat = &cast_shape[@intFromEnum(t1)][@intFromEnum(t2)];
+                const stat = &cast_shape[@backingInt(t1)][@backingInt(t2)];
                 if (stat.num_queries.load(.seq_cst) > 0)
                     stat.reportStats("CastShape", t1, t2, total_ticks);
             };

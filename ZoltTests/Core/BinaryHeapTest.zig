@@ -35,7 +35,7 @@ test "TestBinaryHeap" {
 
     // Check that the heap is sorted
     var last: i32 = std.math.maxInt(i32);
-    var seen = [_]i32{0} ** 1000;
+    var seen: [1000]i32 = @splat(0);
     while (heap.items.len > 0) {
         zolt.binaryHeapPop(i32, heap.items, {}, std.sort.asc(i32));
         const current = heap.items[heap.items.len - 1];

@@ -1044,7 +1044,7 @@ fn zoltEPASteps(a_desc: *const ShapeDesc, convex_radius_a: f32, b_desc: *const S
     const status = epa.getPenetrationDepthStepGJK(&a, convex_radius_a, &b, convex_radius_b, collision_tolerance, &v, &point_a, &point_b);
     out_simplex_size.* = epa.gjk.num_points;
     var result: EPAStepsResult = undefined;
-    result.status = @intFromEnum(status);
+    result.status = @backingInt(status);
     result.gjk_v = arr3(v);
     result.gjk_point_a = arr3(point_a);
     result.gjk_point_b = arr3(point_b);

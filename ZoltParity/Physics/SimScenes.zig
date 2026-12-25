@@ -343,6 +343,7 @@
 
 const std = @import("std");
 const zolt = @import("zolt");
+const Reflection = zolt.Reflection;
 
 const Allocator = std.mem.Allocator;
 const Real = zolt.Real;
@@ -685,7 +686,7 @@ pub const ConstraintOpRange = enum(u32) {
     /// The range of an operation number (null: not a constraint operation)
     pub fn of(op: u32) ?ConstraintOpRange {
         if (op < 200 or op >= 400) return null;
-        return @enumFromInt(200 + (op - 200) / size * size);
+        return @fromBackingInt(@intCast(200 + (op - 200) / size * size));
     }
 };
 
@@ -763,7 +764,7 @@ pub const SimCharacterVirtual = extern struct {
     rotation: [4]f32 = .{ 0, 0, 0, 1 },
     user_data: u64 = 0,
     /// Harness: SetListener after the creation (CharacterListenerMode)
-    listener: u32 = @intFromEnum(CharacterListenerMode.record),
+    listener: u32 = @backingInt(CharacterListenerMode.record),
     /// Harness: the CharacterVsCharacterCollisionSimple (index < `num_character_collision_groups`) that the new
     /// character is added to (Add) and uses (SetCharacterVsCharacterCollision); `invalid_handle`: none
     collision_group: u32 = invalid_handle,
@@ -1001,7 +1002,7 @@ pub const SimVehicleAntiRollBar = extern struct {
 /// A wheel: WheelSettings plus the members of WheelSettingsWV or WheelSettingsTV (`kind`), Jolt's defaults
 pub const SimVehicleWheel = extern struct {
     /// VehicleWheelKind
-    kind: u32 = @intFromEnum(VehicleWheelKind.wv),
+    kind: u32 = @backingInt(VehicleWheelKind.wv),
     position: [3]f32 = @splat(0),
     suspension_force_point: [3]f32 = @splat(0),
     suspension_direction: [3]f32 = .{ 0, -1, 0 },
@@ -1038,7 +1039,7 @@ pub const SimVehicleWheel = extern struct {
     /// Jolt's defaults of a wheel of `kind` (both classes keep the WheelSettings defaults; checked by the test "SimScenes
     /// Phase 7 description defaults are Jolt's")
     pub fn defaults(kind: VehicleWheelKind) SimVehicleWheel {
-        return .{ .kind = @intFromEnum(kind) };
+        return .{ .kind = @backingInt(kind) };
     }
 };
 
@@ -1046,7 +1047,7 @@ pub const SimVehicleWheel = extern struct {
 /// of the constructors)
 pub const SimVehicleTester = extern struct {
     /// VehicleTesterKind
-    kind: u32 = @intFromEnum(VehicleTesterKind.ray),
+    kind: u32 = @backingInt(VehicleTesterKind.ray),
     /// The object layer of the wheels (inObjectLayer, no default in Jolt)
     object_layer: u32 = 0,
     /// Ray, CastSphere: inUp, inMaxSlopeAngle
@@ -1082,7 +1083,7 @@ pub const SimVehicle = extern struct {
     first_anti_roll_bar: u32 = 0,
     num_anti_roll_bars: u32 = 0,
     /// mController: VehicleControllerKind
-    controller: u32 = @intFromEnum(VehicleControllerKind.wheeled),
+    controller: u32 = @backingInt(VehicleControllerKind.wheeled),
     engine: SimVehicleEngine = .{},
     transmission: SimVehicleTransmission = .{},
     /// Wheeled / motorcycle: mDifferentials (`num_differentials` at vehicle_differentials[first_differential..]),
@@ -1112,7 +1113,7 @@ pub const SimVehicle = extern struct {
     /// constructor for a tracked vehicle, else WheeledVehicleControllerSettings' (checked by the test "SimScenes Phase 7
     /// description defaults are Jolt's")
     pub fn defaults(kind: VehicleControllerKind) SimVehicle {
-        var v: SimVehicle = .{ .controller = @intFromEnum(kind) };
+        var v: SimVehicle = .{ .controller = @backingInt(kind) };
         if (kind == .tracked) {
             v.engine.min_rpm = 500.0;
             v.engine.max_rpm = 4000.0;
@@ -1184,7 +1185,7 @@ pub const VehicleSettingsPart = enum(u32) {
 
     /// The number of items of the part in a vehicle description
     pub fn numItems(part: VehicleSettingsPart, vehicle: *const SimVehicle) u32 {
-        const tracked = vehicle.controller == @intFromEnum(VehicleControllerKind.tracked);
+        const tracked = vehicle.controller == @backingInt(VehicleControllerKind.tracked);
         return switch (part) {
             .settings, .settings_without_wheels, .controller, .engine, .transmission => 1,
             .wheel => vehicle.num_wheels,
@@ -1329,7 +1330,7 @@ pub const SoftBodyListenerMode = enum(u32) {
 
 /// True for the soft body operations (OpKind 53..69)
 pub fn isSoftBodyOp(op: u32) bool {
-    return op >= @intFromEnum(OpKind.create_soft_body) and op <= @intFromEnum(OpKind.set_soft_body_contact_listener);
+    return op >= @backingInt(OpKind.create_soft_body) and op <= @backingInt(OpKind.set_soft_body_contact_listener);
 }
 
 /// The reserved OpKind ranges of the Phase 7 operations (see the file header): every worker group adds operations in
@@ -2315,7 +2316,7 @@ pub const RecordKind = enum(u32) {
     /// True for the records of the character virtuals (the CharacterContactListener and the CharacterVirtual block:
     /// compared in call order, they come from the character recorder)
     pub fn isCharacterRecord(kind: u32) bool {
-        return (kind >= @intFromEnum(RecordKind.character_contact_validate) and kind <= @intFromEnum(RecordKind.character_adjust_body_velocity)) or (kind >= 30 and kind < 40);
+        return (kind >= @backingInt(RecordKind.character_contact_validate) and kind <= @backingInt(RecordKind.character_adjust_body_velocity)) or (kind >= 30 and kind < 40);
     }
 };
 
@@ -2323,7 +2324,7 @@ pub const RecordKind = enum(u32) {
 pub const num_record_kinds = 80;
 
 comptime {
-    for (@typeInfo(RecordKind).@"enum".fields) |field| {
+    for (Reflection.enumFields(RecordKind)) |field| {
         if (field.value >= num_record_kinds) @compileError("RecordKind." ++ field.name ++ " is not below num_record_kinds");
     }
 }
@@ -2521,7 +2522,7 @@ pub const ObjectStateWriter = struct {
 
     pub fn begin(self: *ObjectStateWriter, field: ObjectField, handle: u32, item: u32) Allocator.Error!void {
         self.start = self.bytes.items.len;
-        const header: ObjectFieldHeader = .{ .field = @intFromEnum(field), .handle = @intCast(handle), .item = @intCast(item), .size = 0 };
+        const header: ObjectFieldHeader = .{ .field = @backingInt(field), .handle = @intCast(handle), .item = @intCast(item), .size = 0 };
         try self.bytes.appendSlice(self.allocator, std.mem.asBytes(&header));
     }
 
@@ -2838,7 +2839,7 @@ pub fn gearBit(gear: i32) u32 {
 
 /// The bit of a RecordKind in `Expect.character_records`
 pub fn recordBit(kind: RecordKind) u128 {
-    return @as(u128, 1) << @intCast(@intFromEnum(kind));
+    return @as(u128, 1) << @intCast(@backingInt(kind));
 }
 
 /// The bit of a ground state (CharacterBase::EGroundState: 0 OnGround, 1 OnSteepGround, 2 NotSupported, 3 InAir) in
@@ -3376,11 +3377,11 @@ pub const SceneBuilder = struct {
             .num_constraints = @intCast(self.constraints.items.len),
             .physics_settings = self.physics_settings.items.ptr,
             .num_physics_settings = @intCast(self.physics_settings.items.len),
-            .contact_listener_mode = @intFromEnum(self.contact_listener_mode),
-            .combine_mode = @intFromEnum(self.combine_mode),
-            .sim_shape_filter_mode = @intFromEnum(self.sim_shape_filter_mode),
+            .contact_listener_mode = @backingInt(self.contact_listener_mode),
+            .combine_mode = @backingInt(self.combine_mode),
+            .sim_shape_filter_mode = @backingInt(self.sim_shape_filter_mode),
             .temp_allocator_size = self.temp_allocator_size,
-            .sim_collide_mode = @intFromEnum(self.sim_collide_mode),
+            .sim_collide_mode = @backingInt(self.sim_collide_mode),
             .characters = self.characters.items.ptr,
             .num_characters = @intCast(self.characters.items.len),
             .character_virtuals = self.character_virtuals.items.ptr,
@@ -3419,50 +3420,50 @@ pub const SceneBuilder = struct {
     }
 
     pub fn sphere(self: *SceneBuilder, radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.sphere), .params = params(&.{radius}) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.sphere), .params = params(&.{radius}) });
     }
 
     pub fn box(self: *SceneBuilder, half_extent: [3]f32, convex_radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.box), .params = params(&.{ half_extent[0], half_extent[1], half_extent[2], convex_radius }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.box), .params = params(&.{ half_extent[0], half_extent[1], half_extent[2], convex_radius }) });
     }
 
     pub fn capsule(self: *SceneBuilder, half_height: f32, radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.capsule), .params = params(&.{ half_height, radius }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.capsule), .params = params(&.{ half_height, radius }) });
     }
 
     pub fn taperedCapsule(self: *SceneBuilder, half_height: f32, top_radius: f32, bottom_radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.tapered_capsule), .params = params(&.{ half_height, top_radius, bottom_radius }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.tapered_capsule), .params = params(&.{ half_height, top_radius, bottom_radius }) });
     }
 
     pub fn cylinder(self: *SceneBuilder, half_height: f32, radius: f32, convex_radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.cylinder), .params = params(&.{ half_height, radius, 0, convex_radius }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.cylinder), .params = params(&.{ half_height, radius, 0, convex_radius }) });
     }
 
     pub fn taperedCylinder(self: *SceneBuilder, half_height: f32, top_radius: f32, bottom_radius: f32, convex_radius: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.tapered_cylinder), .params = params(&.{ half_height, top_radius, bottom_radius, convex_radius }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.tapered_cylinder), .params = params(&.{ half_height, top_radius, bottom_radius, convex_radius }) });
     }
 
     pub fn convexHull(self: *SceneBuilder, points: []const [3]f32, max_convex_radius: f32) Allocator.Error!u32 {
         const data: u32 = @intCast(self.floats.items.len);
         for (points) |p| try self.floats.appendSlice(self.allocator, &p);
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.convex_hull), .params = params(&.{ 0, 0, 0, max_convex_radius }), .count = @intCast(points.len), .data = data });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.convex_hull), .params = params(&.{ 0, 0, 0, max_convex_radius }), .count = @intCast(points.len), .data = data });
     }
 
     pub fn triangle(self: *SceneBuilder, v: [9]f32, convex_radius: f32) Allocator.Error!u32 {
         var p: [12]f32 = @splat(0);
         @memcpy(p[0..9], &v);
         p[9] = convex_radius;
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.triangle), .params = p });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.triangle), .params = p });
     }
 
     pub fn plane(self: *SceneBuilder, normal: [3]f32, constant: f32, half_extent: f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.plane), .params = params(&.{ normal[0], normal[1], normal[2], constant, half_extent }) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.plane), .params = params(&.{ normal[0], normal[1], normal[2], constant, half_extent }) });
     }
 
     pub fn mesh(self: *SceneBuilder, triangles: []const [9]f32) Allocator.Error!u32 {
         const data: u32 = @intCast(self.floats.items.len);
         for (triangles) |t| try self.floats.appendSlice(self.allocator, &t);
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.mesh), .count = @intCast(triangles.len), .data = data });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.mesh), .count = @intCast(triangles.len), .data = data });
     }
 
     /// MeshShapeSettings(vertices, indexed triangles) with `max_triangles_per_leaf` (the construction of the
@@ -3477,7 +3478,7 @@ pub const SceneBuilder = struct {
                 self.floats.appendAssumeCapacity(@floatFromInt(vertex_index));
             }
         }
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.indexed_mesh), .params = params(&.{ @floatFromInt(triangles.len), @floatFromInt(max_triangles_per_leaf) }), .count = @intCast(vertices.len), .data = data });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.indexed_mesh), .params = params(&.{ @floatFromInt(triangles.len), @floatFromInt(max_triangles_per_leaf) }), .count = @intCast(vertices.len), .data = data });
     }
 
     /// A height field of `sample_count` * `sample_count` samples (row major, `samples.len == sample_count^2`)
@@ -3485,30 +3486,30 @@ pub const SceneBuilder = struct {
         std.debug.assert(samples.len == @as(usize, sample_count) * sample_count);
         const data: u32 = @intCast(self.floats.items.len);
         try self.floats.appendSlice(self.allocator, samples);
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.height_field), .params = params(&.{ offset[0], offset[1], offset[2], scale[0], scale[1], scale[2] }), .count = sample_count, .data = data });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.height_field), .params = params(&.{ offset[0], offset[1], offset[2], scale[0], scale[1], scale[2] }), .count = sample_count, .data = data });
     }
 
     pub fn empty(self: *SceneBuilder, center_of_mass: [3]f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.empty), .params = params(&center_of_mass) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.empty), .params = params(&center_of_mass) });
     }
 
     pub fn rotatedTranslated(self: *SceneBuilder, child: u32, position: [3]f32, rotation_value: [4]f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.rotated_translated), .child = child, .params = params(&position), .rotation = rotation_value });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.rotated_translated), .child = child, .params = params(&position), .rotation = rotation_value });
     }
 
     pub fn scaled(self: *SceneBuilder, child: u32, scale: [3]f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.scaled), .child = child, .params = params(&scale) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.scaled), .child = child, .params = params(&scale) });
     }
 
     pub fn offsetCenterOfMass(self: *SceneBuilder, child: u32, offset: [3]f32) Allocator.Error!u32 {
-        return self.addShape(.{ .kind = @intFromEnum(ShapeKind.offset_center_of_mass), .child = child, .params = params(&offset) });
+        return self.addShape(.{ .kind = @backingInt(ShapeKind.offset_center_of_mass), .child = child, .params = params(&offset) });
     }
 
     pub fn compound(self: *SceneBuilder, kind: ShapeKind, children: []const SimCompoundChild) Allocator.Error!u32 {
         std.debug.assert(kind == .static_compound or kind == .mutable_compound);
         const first: u32 = @intCast(self.children.items.len);
         try self.children.appendSlice(self.allocator, children);
-        return self.addShape(.{ .kind = @intFromEnum(kind), .child = first, .count = @intCast(children.len) });
+        return self.addShape(.{ .kind = @backingInt(kind), .child = first, .count = @intCast(children.len) });
     }
 
     /// Set the density of a convex shape
@@ -3533,10 +3534,10 @@ pub const SceneBuilder = struct {
     /// Whether a body of the scene is a linear cast body at some time (the header, "D12 sweeps and the broad phase")
     pub fn hasLinearCastBodies(self: *const SceneBuilder) bool {
         for (self.bodies.items) |*body_desc| {
-            if (body_desc.motion_quality == @intFromEnum(zolt.MotionQuality.linear_cast)) return true;
+            if (body_desc.motion_quality == @backingInt(zolt.MotionQuality.linear_cast)) return true;
         }
         for (self.ops.items) |*o| {
-            if (o.kind == @intFromEnum(OpKind.set_motion_quality) and o.index == @intFromEnum(zolt.MotionQuality.linear_cast)) return true;
+            if (o.kind == @backingInt(OpKind.set_motion_quality) and o.index == @backingInt(zolt.MotionQuality.linear_cast)) return true;
         }
         return false;
     }
@@ -3580,7 +3581,7 @@ pub const SceneBuilder = struct {
 
     /// Add an operation on body handle `body` (invalid_handle for system operations)
     pub fn op(self: *SceneBuilder, kind: OpKind, handle: u32, args: OpArgs) Allocator.Error!void {
-        var o: SimOp = .{ .update = self.current_update, .kind = @intFromEnum(kind), .body = handle, .count = args.count, .activation = @intFromEnum(args.activation), .index = args.index, .r = args.r };
+        var o: SimOp = .{ .update = self.current_update, .kind = @backingInt(kind), .body = handle, .count = args.count, .activation = @backingInt(args.activation), .index = args.index, .r = args.r };
         @memcpy(o.i[0..args.i.len], args.i);
         @memcpy(o.f[0..args.f.len], args.f);
         try self.ops.append(self.allocator, o);
@@ -3599,7 +3600,7 @@ pub const SceneBuilder = struct {
 
     /// Add a constraint operation (`OpKind` 200..399) on constraint handle `constraint_handle`
     pub fn constraintOp(self: *SceneBuilder, kind: OpKind, constraint_handle: u32, args: ConstraintOpArgs) Allocator.Error!void {
-        std.debug.assert(ConstraintOpRange.of(@intFromEnum(kind)) != null);
+        std.debug.assert(ConstraintOpRange.of(@backingInt(kind)) != null);
         return self.op(kind, args.body, .{ .index = constraint_handle, .i = args.i, .f = args.f, .r = args.r });
     }
 
@@ -3688,8 +3689,8 @@ pub const SceneBuilder = struct {
     /// Add an operation (OpKind 400..599) on object handle `handle` (a character, character virtual, ragdoll or vehicle
     /// handle; the description index for the create operations)
     pub fn objectOp(self: *SceneBuilder, kind: OpKind, handle: u32, args: ObjectOpArgs) Allocator.Error!void {
-        std.debug.assert(Phase7OpRange.of(@intFromEnum(kind)) != null);
-        var o: SimOp = .{ .update = self.current_update, .kind = @intFromEnum(kind), .body = args.body, .count = args.count, .activation = @intFromEnum(args.activation), .index = handle, .r = args.r };
+        std.debug.assert(Phase7OpRange.of(@backingInt(kind)) != null);
+        var o: SimOp = .{ .update = self.current_update, .kind = @backingInt(kind), .body = args.body, .count = args.count, .activation = @backingInt(args.activation), .index = handle, .r = args.r };
         @memcpy(o.i[0..args.i.len], args.i);
         @memcpy(o.f[0..args.f.len], args.f);
         try self.ops.append(self.allocator, o);
@@ -3707,7 +3708,7 @@ pub const SceneBuilder = struct {
     /// A CharacterVirtual query operation (cv_update, cv_extended_update, ...) with its filters, `i3` is op.i[3] (the shape
     /// of cv_set_shape / cv_check_collision)
     pub fn characterVirtualQuery(self: *SceneBuilder, kind: OpKind, handle: u32, query: CharacterQuery, args: struct { f: []const f32 = &.{}, r: [3]Real = @splat(0), i3: u32 = 0 }) Allocator.Error!void {
-        return self.objectOp(kind, handle, .{ .body = query.body, .i = &.{ query.layer, @intFromEnum(query.body_filter), @intFromEnum(query.shape_filter), args.i3 }, .f = args.f, .r = args.r });
+        return self.objectOp(kind, handle, .{ .body = query.body, .i = &.{ query.layer, @backingInt(query.body_filter), @backingInt(query.shape_filter), args.i3 }, .f = args.f, .r = args.r });
     }
 
     /// CharacterVirtual::ExtendedUpdateSettings (Jolt's defaults; null: Cos(DegreesToRadians(75.0f)))
@@ -3836,7 +3837,7 @@ pub const SceneBuilder = struct {
     /// Check: a value of character handle `handle` (`CharacterValue`) at this point; `body`: the body handle of
     /// `ground_body_is`
     pub fn expectCharacterValue(self: *SceneBuilder, handle: u32, value: CharacterValue, expected: u32, args: struct { body: u32 = invalid_handle }) Allocator.Error!void {
-        return self.objectOp(.character_expect_value, handle, .{ .i = &.{@intFromEnum(value)}, .count = expected, .body = args.body });
+        return self.objectOp(.character_expect_value, handle, .{ .i = &.{@backingInt(value)}, .count = expected, .body = args.body });
     }
 
     /// Check: the ground state of character virtual handle `handle` (GroundState) at this point
@@ -3847,7 +3848,7 @@ pub const SceneBuilder = struct {
     /// Check: a value of character virtual handle `handle` (`CharacterVirtualValue`) at this point; `body`: the body
     /// handle of `ground_body_is`
     pub fn expectCharacterVirtualValue(self: *SceneBuilder, handle: u32, value: CharacterVirtualValue, expected: u32, args: struct { body: u32 = invalid_handle }) Allocator.Error!void {
-        return self.objectOp(.cv_expect_value, handle, .{ .i = &.{@intFromEnum(value)}, .count = expected, .body = args.body });
+        return self.objectOp(.cv_expect_value, handle, .{ .i = &.{@backingInt(value)}, .count = expected, .body = args.body });
     }
 
     /// Check: Ragdoll::IsActive of ragdoll handle `handle` at this point
@@ -3879,7 +3880,7 @@ pub const SceneBuilder = struct {
     /// optimize) are used as they are. Returns the index of the description.
     pub fn explicitSoftBodySettings(self: *SceneBuilder, desc_value: SimSoftBodySettings, vertices: []const [7]f32, faces: []const [3]u32, volumes: []const [4]u32) Allocator.Error!u32 {
         var d = desc_value;
-        d.kind = @intFromEnum(SoftBodySettingsKind.explicit);
+        d.kind = @backingInt(SoftBodySettingsKind.explicit);
         d.count_x = @intCast(vertices.len);
         d.count_z = @intCast(faces.len);
         d.count_extra = @intCast(volumes.len);
@@ -3921,13 +3922,13 @@ pub const SceneBuilder = struct {
 
     /// A soft body operation (OpKind 56..68) on body handle `handle`
     pub fn softBodyOp(self: *SceneBuilder, kind: OpKind, handle: u32, args: struct { i: []const u32 = &.{}, f: []const f32 = &.{} }) Allocator.Error!void {
-        std.debug.assert(isSoftBodyOp(@intFromEnum(kind)) and @intFromEnum(kind) >= @intFromEnum(OpKind.soft_body_set_vertex_position) and kind != .set_soft_body_contact_listener);
+        std.debug.assert(isSoftBodyOp(@backingInt(kind)) and @backingInt(kind) >= @backingInt(OpKind.soft_body_set_vertex_position) and kind != .set_soft_body_contact_listener);
         return self.op(kind, handle, .{ .i = args.i, .f = args.f });
     }
 
     /// Install the soft body contact listener of `mode` (set_soft_body_contact_listener)
     pub fn softBodyListener(self: *SceneBuilder, mode: SoftBodyListenerMode) Allocator.Error!void {
-        return self.sysOp(.set_soft_body_contact_listener, .{ .index = @intFromEnum(mode) });
+        return self.sysOp(.set_soft_body_contact_listener, .{ .index = @backingInt(mode) });
     }
 
     /// Add joint matrices (16 floats each, column major, relative to the center of mass of the soft body) to the float
@@ -4616,11 +4617,11 @@ fn buildStepListeners(b: *SceneBuilder) Allocator.Error!void {
             2 => .add_linear_velocity,
             else => .record_only,
         };
-        const listener = try b.addStepListener(.{ .body = @intCast(i), .mode = @intFromEnum(mode), .f = .{ 0.99, 0.5, 9.0, -0.25 } });
+        const listener = try b.addStepListener(.{ .body = @intCast(i), .mode = @backingInt(mode), .f = .{ 0.99, 0.5, 9.0, -0.25 } });
         try b.sysOp(.add_step_listener, .{ .index = listener });
     }
     // The body that sleeps from the start is woken up by its listener at update 30
-    const waker = try b.addStepListener(.{ .body = 23, .mode = @intFromEnum(StepListenerMode.linear_velocity), .f = .{ 1.0, 0.0, 1.0, 0.0 } });
+    const waker = try b.addStepListener(.{ .body = 23, .mode = @backingInt(StepListenerMode.linear_velocity), .f = .{ 1.0, 0.0, 1.0, 0.0 } });
     b.at(20);
     try b.sysOp(.remove_step_listener, .{ .index = 23 });
     try b.sysOp(.remove_step_listener, .{ .index = 5 });
@@ -4645,9 +4646,9 @@ fn buildStepListenersOnly(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 30;
     _ = try b.body(.{ .shape = shapes.box, .object_layer = Layers.unused1 }, .dont_activate);
     _ = try b.body(.{ .position = .{ 10, 0, 0 }, .shape = shapes.box, .motion_type = 0, .object_layer = Layers.unused1 }, .dont_activate);
-    const recorder = try b.addStepListener(.{ .mode = @intFromEnum(StepListenerMode.record_only) });
+    const recorder = try b.addStepListener(.{ .mode = @backingInt(StepListenerMode.record_only) });
     try b.sysOp(.add_step_listener, .{ .index = recorder });
-    const waker = try b.addStepListener(.{ .body = 0, .mode = @intFromEnum(StepListenerMode.add_linear_velocity), .f = .{ 0, 1, 0, 0 } });
+    const waker = try b.addStepListener(.{ .body = 0, .mode = @backingInt(StepListenerMode.add_linear_velocity), .f = .{ 0, 1, 0, 0 } });
     b.at(10);
     try b.expectSleeping(0);
     try b.sysOp(.add_step_listener, .{ .index = waker });
@@ -7238,7 +7239,7 @@ pub const Desc = struct {
 
     /// A description with the defaults of Jolt's settings class of `kind` (the members a constructor sets in C++)
     pub fn defaults(kind: ConstraintKind) SimConstraint {
-        var c: SimConstraint = .{ .kind = @intFromEnum(kind) };
+        var c: SimConstraint = .{ .kind = @backingInt(kind) };
         c.i[0] = ConstraintSpace.world_space; // mSpace = EConstraintSpace::WorldSpace (unused by the path)
         switch (kind) {
             .point, .pulley => {},
@@ -13623,7 +13624,7 @@ fn buildCharacterVirtualOps(b: *SceneBuilder) Allocator.Error!void {
     _ = try addStaticBox(b, .{ 0.1, 1.0, 1.0 }, .{ -2.0, 1.0, 2.5 }, identity_rotation, 0);
 
     const cv0 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0, 0, 0 }, .collision_group = 0, .user_data = CharacterFlags.userData(CharacterFlags.slow_solve, 10) });
-    const cv1 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ -0.2, 0.6, -2.5 }, .listener = @intFromEnum(CharacterListenerMode.none), .collision_group = 0, .mass = 80, .max_strength = 400 });
+    const cv1 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ -0.2, 0.6, -2.5 }, .listener = @backingInt(CharacterListenerMode.none), .collision_group = 0, .mass = 80, .max_strength = 400 });
     const cv2 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing, .max_slope_angle = zolt.math.degreesToRadians(45.0) }, .position = .{ 0, 0, 2.5 }, .back_face_mode = 0, .predictive_contact_distance = 0.15, .character_padding = 0.03, .collision_group = 1 });
     try b.characterVirtualQuery(.cv_refresh_contacts, cv0, cv_query, .{});
     try b.characterVirtualQuery(.cv_refresh_contacts, cv2, cv_query, .{});
@@ -13648,7 +13649,7 @@ fn buildCharacterVirtualOps(b: *SceneBuilder) Allocator.Error!void {
                 try b.objectOp(.cv_settings_hash, cv0, .{});
                 try b.objectOp(.cv_cancel_velocity_towards_steep_slopes, cv0, .{ .f = &.{ 2, 0, 0 } });
             },
-            6 => try b.objectOp(.cv_set_listener, cv1, .{ .i = &.{@intFromEnum(CharacterListenerMode.record)} }),
+            6 => try b.objectOp(.cv_set_listener, cv1, .{ .i = &.{@backingInt(CharacterListenerMode.record)} }),
             8 => {
                 try b.objectOp(.cv_can_walk_stairs, cv0, .{ .f = &.{ 2, 0, 0 } });
                 try b.objectOp(.cv_cancel_velocity_towards_steep_slopes, cv0, .{ .f = &.{ 2, 0, 0 } });
@@ -13656,8 +13657,8 @@ fn buildCharacterVirtualOps(b: *SceneBuilder) Allocator.Error!void {
                 try b.characterVirtualQuery(.cv_stick_to_floor, cv0, cv_query, .{ .f = &.{ 0, -0.5, 0 } });
             },
             12 => {
-                try b.objectOp(.cv_set_listener, cv0, .{ .i = &.{@intFromEnum(CharacterListenerMode.modify)} });
-                try b.objectOp(.cv_set_listener, cv1, .{ .i = &.{@intFromEnum(CharacterListenerMode.modify)} });
+                try b.objectOp(.cv_set_listener, cv0, .{ .i = &.{@backingInt(CharacterListenerMode.modify)} });
+                try b.objectOp(.cv_set_listener, cv1, .{ .i = &.{@backingInt(CharacterListenerMode.modify)} });
             },
             16 => try b.objectOp(.cv_update_ground_velocity, cv0, .{}),
             20 => {
@@ -13666,7 +13667,7 @@ fn buildCharacterVirtualOps(b: *SceneBuilder) Allocator.Error!void {
             },
             22 => try b.objectOp(.cv_finish_tracking_contact_changes, cv2, .{}),
             24 => {
-                try b.objectOp(.cv_set_listener, cv0, .{ .i = &.{@intFromEnum(CharacterListenerMode.record)} });
+                try b.objectOp(.cv_set_listener, cv0, .{ .i = &.{@backingInt(CharacterListenerMode.record)} });
                 try b.objectOp(.cv_has_collided_with_body, cv2, .{ .body = sensor });
                 try b.objectOp(.cv_has_collided_with_character, cv0, .{ .i = &.{cv1} });
             },
@@ -13753,7 +13754,7 @@ fn buildCharacterVirtualCharacters(b: *SceneBuilder) Allocator.Error!void {
     _ = try b.body(.{ .position = .{ 0, 0.3, 2.2 }, .shape = crate_shape, .object_layer = Layers.moving }, .activate);
 
     const a = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ -1.2, 0, 0 }, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving, .collision_group = 0 });
-    const c = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 1.2, 0, 0 }, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving, .inner_body_id_override = 300, .collision_group = 0, .listener = @intFromEnum(CharacterListenerMode.modify), .user_data = CharacterFlags.userData(CharacterFlags.cannot_push, 3) });
+    const c = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 1.2, 0, 0 }, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving, .inner_body_id_override = 300, .collision_group = 0, .listener = @backingInt(CharacterListenerMode.modify), .user_data = CharacterFlags.userData(CharacterFlags.cannot_push, 3) });
     const d = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ 0, 0, 1.0 }, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving, .collision_group = 0 });
     const e = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0.2, 0, -1.5 }, .collision_group = 1 });
     var d_alive = true;
@@ -14226,7 +14227,7 @@ fn buildCharacterVirtualCrossRestore(b: *SceneBuilder) Allocator.Error!void {
 
     const cv0 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0, 0, 0 }, .collision_group = 0 });
     const cv1 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0.2, 0, -3 }, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving, .collision_group = 0 });
-    const cv2 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ 0, 0, -1.5 }, .collision_group = 0, .listener = @intFromEnum(CharacterListenerMode.modify) });
+    const cv2 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ 0, 0, -1.5 }, .collision_group = 0, .listener = @backingInt(CharacterListenerMode.modify) });
     const cv3 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ -0.65, 0, 3 }, .collision_group = 0 });
     const cv4 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ 0.65, 0, 3 }, .collision_group = 0 });
 
@@ -14303,7 +14304,7 @@ fn buildCharacterVirtualListener(comptime mode: CharacterListenerMode) fn (b: *S
             const sensor_shape = try b.box(.{ 0.2, 0.5, 0.5 }, 0.05);
             _ = try b.body(.{ .position = .{ 0.75, 0.5, -3 }, .shape = sensor_shape, .motion_type = 0, .is_sensor = 1, .object_layer = Layers.sensor }, .dont_activate);
 
-            const m: u32 = @intFromEnum(mode);
+            const m: u32 = @backingInt(mode);
             const cv0 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0, 0, 0.25 }, .listener = m, .inner_body_shape = shapes.inner, .inner_body_layer = Layers.moving });
             const cv1 = try b.characterVirtual(.{ .base = .{ .shape = shapes.standing }, .position = .{ 0, 0, -3 }, .listener = m, .collision_group = 0, .user_data = CharacterFlags.userData(CharacterFlags.slow_solve, 1) });
             const cv2 = try b.characterVirtual(.{ .base = .{ .shape = shapes.crouching }, .position = .{ 1.5, 0, -3 }, .listener = m, .collision_group = 0, .user_data = CharacterFlags.userData(CharacterFlags.cannot_push, 2) });
@@ -14987,7 +14988,7 @@ fn buildRagdollMotorsAnimation(b: *SceneBuilder) Allocator.Error!void {
     var times: [num_samples]f32 = undefined;
     for (&times, 0..) |*t, k| t.* = 2 * b.delta_time * @as(f32, @floatFromInt(k));
     var poses: [num_samples]u32 = undefined;
-    try addAnimationPoses(b, &([_][3]Real{.{ 0, 0, 0 }} ** num_samples), identity_rotation, &times, &poses);
+    try addAnimationPoses(b, &(@as([num_samples][3]Real, @splat(.{ 0, 0, 0 }))), identity_rotation, &times, &poses);
 
     var ragdolls: [4]u32 = undefined;
     for (&ragdolls, [_]u32{ standing, lying, puppet, default_motors }) |*r, d| {
@@ -15104,7 +15105,7 @@ fn buildRagdollCollisionGroups(b: *SceneBuilder) Allocator.Error!void {
     const shapes = try RagdollShapes.add(b);
     b.num_updates = 90;
     _ = try addFloor(b, 20, 0);
-    const bind = try b.addRagdollPose(.{ 0, 0, 0 }, &Humanoid.pose([_][4]f32{identity_rotation} ** Humanoid.num_joints));
+    const bind = try b.addRagdollPose(.{ 0, 0, 0 }, &Humanoid.pose(@as([Humanoid.num_joints][4]f32, @splat(identity_rotation))));
     const filtered = try addHumanoidRagdoll(b, shapes, .{ 0, 1, 0 }, .{}, .{ .disable_parent_child_collisions = 2, .pose = bind, .min_separation_distance = 0.08, .collision_group = 1 });
     const unfiltered = try addHumanoidRagdoll(b, shapes, .{ -3, 1, 0 }, .{}, .{ .collision_group = 1 });
     const upper = try addHumanoidRagdoll(b, shapes, .{ 0.1, 2.5, 0.05 }, .{ .lying = true }, .{ .disable_parent_child_collisions = 2, .pose = bind, .min_separation_distance = 0.08, .collision_group = 1 });
@@ -15118,12 +15119,12 @@ fn buildRagdollCollisionGroups(b: *SceneBuilder) Allocator.Error!void {
     // Different groups
     const rag2 = try b.createRagdoll(filtered);
     try b.objectOp(.ragdoll_set_group_id, rag2, .{ .i = &.{2} });
-    const shifted = try b.addRagdollPose(.{ 3, 1, 0 }, &Humanoid.pose([_][4]f32{identity_rotation} ** Humanoid.num_joints));
+    const shifted = try b.addRagdollPose(.{ 3, 1, 0 }, &Humanoid.pose(@as([Humanoid.num_joints][4]f32, @splat(identity_rotation))));
     try b.objectOp(.ragdoll_set_pose, rag2, .{ .i = &.{shifted} });
     try b.objectOp(.ragdoll_add_to_physics_system, rag2, .{});
     const rag3 = try b.createRagdoll(upper);
     try b.objectOp(.ragdoll_set_group_id, rag3, .{ .i = &.{ 3, 0, 0, 1 } });
-    const lying_pose = try b.addRagdollPose(.{ 3.1, 2.5, 0.05 }, &Humanoid.pose([_][4]f32{axisAngle(.{ 1, 0, 0 }, 0.5 * std.math.pi)} ++ [_][4]f32{identity_rotation} ** (Humanoid.num_joints - 1)));
+    const lying_pose = try b.addRagdollPose(.{ 3.1, 2.5, 0.05 }, &Humanoid.pose([_][4]f32{axisAngle(.{ 1, 0, 0 }, 0.5 * std.math.pi)} ++ @as([Humanoid.num_joints - 1][4]f32, @splat(identity_rotation))));
     try b.objectOp(.ragdoll_set_pose, rag3, .{ .i = &.{ lying_pose, 0, 0, 1 } });
     try b.objectOp(.ragdoll_add_to_physics_system, rag3, .{});
     // No group filter
@@ -15242,7 +15243,7 @@ fn buildRagdollAddActivation(b: *SceneBuilder) Allocator.Error!void {
     const c = try addHumanoidRagdoll(b, shapes, .{ 0, 1.5, 0 }, .{ .motor_torque = 10 }, .{ .disable_parent_child_collisions = 1, .collision_group = 2 });
     var places: [4]u32 = undefined;
     for (&places, 0..) |*p, i|
-        p.* = try b.addRagdollPose(.{ 1.5 * real(i) - 2.25, 1.5, 0 }, &Humanoid.pose([_][4]f32{identity_rotation} ** Humanoid.num_joints));
+        p.* = try b.addRagdollPose(.{ 1.5 * real(i) - 2.25, 1.5, 0 }, &Humanoid.pose(@as([Humanoid.num_joints][4]f32, @splat(identity_rotation))));
 
     // (activation, no lock) of the four ragdolls
     const Mode = struct { activation: SceneBuilder.Activation, no_lock: bool };
@@ -15390,8 +15391,8 @@ fn buildVehicleWheeledOps(b: *SceneBuilder) Allocator.Error!void {
     try b.objectOp(.vehicle_controller_settings_hash, car, .{});
     b.at(5);
     try b.objectOp(.vehicle_set_callbacks, car, .{ .i = &.{VehicleCallbacks.pre_step | VehicleCallbacks.post_step | VehicleCallbacks.steer} });
-    try b.objectOp(.vehicle_set_combine_friction, car, .{ .i = &.{@intFromEnum(VehicleCombineFriction.custom)} });
-    try b.objectOp(.wheeled_set_tire_max_impulse_callback, car, .{ .i = &.{@intFromEnum(VehicleTireMaxImpulse.custom)} });
+    try b.objectOp(.vehicle_set_combine_friction, car, .{ .i = &.{@backingInt(VehicleCombineFriction.custom)} });
+    try b.objectOp(.wheeled_set_tire_max_impulse_callback, car, .{ .i = &.{@backingInt(VehicleTireMaxImpulse.custom)} });
     b.at(10);
     try b.sysOp(.snapshot, .{ .index = 0 });
     try b.objectOp(.wheeled_set_brake_input, car, .{ .f = &.{0.2} });
@@ -15402,7 +15403,7 @@ fn buildVehicleWheeledOps(b: *SceneBuilder) Allocator.Error!void {
     b.at(18);
     try b.sysOp(.restore_cross, .{ .index = 0 }); // Back to update 10 (the brakes are part of the controller state)
     b.at(20);
-    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @intFromEnum(VehicleTesterKind.cast_sphere), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(80.0), 0.3, 0.1 } });
+    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @backingInt(VehicleTesterKind.cast_sphere), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(80.0), 0.3, 0.1 } });
     b.at(25);
     try b.objectOp(.vehicle_tester_set_object_layer, car, .{ .i = &.{Layers.moving2} });
     try b.objectOp(.wheeled_set_forward_input, car, .{ .f = &.{0.7} });
@@ -15410,12 +15411,12 @@ fn buildVehicleWheeledOps(b: *SceneBuilder) Allocator.Error!void {
     b.at(30);
     try b.objectOp(.vehicle_tester_set_filters, car, .{ .i = &.{ 1, Layers.moving }, .body = crate });
     b.at(35);
-    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @intFromEnum(VehicleTesterKind.cast_cylinder), Layers.moving }, .f = &.{ 0, 1, 0, 0, 0, 0.2 } });
+    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @backingInt(VehicleTesterKind.cast_cylinder), Layers.moving }, .f = &.{ 0, 1, 0, 0, 0, 0.2 } });
     try b.objectOp(.vehicle_tester_set_filters, car, .{ .i = &.{ 1, Layers.moving } });
     b.at(40);
     try b.objectOp(.vehicle_tester_set_filters, car, .{ .i = &.{0} });
     b.at(42);
-    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @intFromEnum(VehicleTesterKind.ray), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(70.0), 0, 0 } });
+    try b.objectOp(.vehicle_set_collision_tester, car, .{ .i = &.{ @backingInt(VehicleTesterKind.ray), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(70.0), 0, 0 } });
     b.at(45);
     try b.objectOp(.vehicle_wheel_set_angular_velocity, car, .{ .i = &.{2}, .f = &.{5.0} });
     try b.objectOp(.vehicle_wheel_set_rotation_angle, car, .{ .i = &.{3}, .f = &.{1.0} });
@@ -15460,8 +15461,8 @@ fn buildVehicleWheeledOps(b: *SceneBuilder) Allocator.Error!void {
     try b.objectOp(.vehicle_settings_hash, car, .{});
     b.at(75);
     try b.objectOp(.vehicle_set_callbacks, car, .{ .i = &.{0} });
-    try b.objectOp(.vehicle_set_combine_friction, car, .{ .i = &.{@intFromEnum(VehicleCombineFriction.default)} });
-    try b.objectOp(.wheeled_set_tire_max_impulse_callback, car, .{ .i = &.{@intFromEnum(VehicleTireMaxImpulse.default)} });
+    try b.objectOp(.vehicle_set_combine_friction, car, .{ .i = &.{@backingInt(VehicleCombineFriction.default)} });
+    try b.objectOp(.wheeled_set_tire_max_impulse_callback, car, .{ .i = &.{@backingInt(VehicleTireMaxImpulse.default)} });
     b.at(80);
     try b.objectOp(.vehicle_remove, car, .{});
     b.at(85);
@@ -15482,7 +15483,7 @@ fn addTestTank(b: *SceneBuilder, position: [3]Real, desc_value: SimVehicle) Allo
     for (0..2) |t| {
         for (0..4) |i| {
             const z: f32 = 1.5 - @as(f32, @floatFromInt(i));
-            wheels[4 * t + i] = .{ .kind = @intFromEnum(VehicleWheelKind.tv), .position = .{ if (t == 0) 1.2 else -1.2, -0.3, z }, .suspension_frequency = 1.0, .longitudinal_friction_tv = 4.0 - 0.5 * @as(f32, @floatFromInt(i)) };
+            wheels[4 * t + i] = .{ .kind = @backingInt(VehicleWheelKind.tv), .position = .{ if (t == 0) 1.2 else -1.2, -0.3, z }, .suspension_frequency = 1.0, .longitudinal_friction_tv = 4.0 - 0.5 * @as(f32, @floatFromInt(i)) };
         }
         v.tracks[t].wheels = try b.addUints(&.{ 4 * @as(u32, @intCast(t)), 4 * @as(u32, @intCast(t)) + 1, 4 * @as(u32, @intCast(t)) + 2, 4 * @as(u32, @intCast(t)) + 3 });
         v.tracks[t].num_wheels = 4;
@@ -15502,7 +15503,7 @@ fn buildVehicleTrackedOps(b: *SceneBuilder) Allocator.Error!void {
         v.tester = .{ .object_layer = Layers.moving };
         v.max_pitch_roll_angle = zolt.math.degreesToRadians(60.0);
         v.callbacks = VehicleCallbacks.post_collide | VehicleCallbacks.post_step;
-        v.combine_friction = @intFromEnum(VehicleCombineFriction.custom);
+        v.combine_friction = @backingInt(VehicleCombineFriction.custom);
         break :blk v;
     });
     b.at(1);
@@ -15525,7 +15526,7 @@ fn buildVehicleTrackedOps(b: *SceneBuilder) Allocator.Error!void {
     b.at(40);
     try b.objectOp(.vehicle_engine_set_current_rpm, tank, .{ .f = &.{1500} });
     try b.objectOp(.vehicle_transmission_set, tank, .{ .i = &.{1}, .f = &.{1.0} });
-    try b.objectOp(.vehicle_set_combine_friction, tank, .{ .i = &.{@intFromEnum(VehicleCombineFriction.default)} });
+    try b.objectOp(.vehicle_set_combine_friction, tank, .{ .i = &.{@backingInt(VehicleCombineFriction.default)} });
     b.at(50);
     try b.objectOp(.tracked_set_driver_input, tank, .{ .f = &.{ 0.6, 1.0, 0.8, 0 } });
     b.at(70);
@@ -15570,7 +15571,7 @@ fn addTestMotorcycle(b: *SceneBuilder, position: [3]Real, rotation_value: [4]f32
 fn buildVehicleMotorcycleOps(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 100;
     _ = try addFloor(b, 40, 0);
-    const bike = try addTestMotorcycle(b, .{ 0, 0.9, 0 }, identity_rotation, .{ .controller = @intFromEnum(VehicleControllerKind.motorcycle), .tester = .{ .object_layer = Layers.moving }, .max_pitch_roll_angle = zolt.math.degreesToRadians(60.0), .callbacks = VehicleCallbacks.pre_step | VehicleCallbacks.post_step, .tire_max_impulse = @intFromEnum(VehicleTireMaxImpulse.custom) });
+    const bike = try addTestMotorcycle(b, .{ 0, 0.9, 0 }, identity_rotation, .{ .controller = @backingInt(VehicleControllerKind.motorcycle), .tester = .{ .object_layer = Layers.moving }, .max_pitch_roll_angle = zolt.math.degreesToRadians(60.0), .callbacks = VehicleCallbacks.pre_step | VehicleCallbacks.post_step, .tire_max_impulse = @backingInt(VehicleTireMaxImpulse.custom) });
     b.at(1);
     try b.expectWheelContacts(bike, 0b11);
     try b.objectOp(.wheeled_set_driver_input, bike, .{ .f = &.{ 1.0, 0, 0, 0 } });
@@ -15611,7 +15612,7 @@ fn buildVehicleMotorcycleLeanIntegration(b: *SceneBuilder) Allocator.Error!void 
     b.num_updates = 120;
     _ = try addFloor(b, 40, 0);
     const bike = try addTestMotorcycle(b, .{ 0, 1.2, 0 }, axisAngle(.{ 0, 0, 1 }, 0.15), .{
-        .controller = @intFromEnum(VehicleControllerKind.motorcycle),
+        .controller = @backingInt(VehicleControllerKind.motorcycle),
         .tester = .{ .object_layer = Layers.moving },
         .max_pitch_roll_angle = zolt.math.degreesToRadians(60.0),
         .callbacks = VehicleCallbacks.post_collide,
@@ -15709,9 +15710,9 @@ fn buildVehicleWheeledTerrains(b: *SceneBuilder) Allocator.Error!void {
 
     const longitudinal = try b.addFloats(&.{ 0, 0, 0.1, 1.1, 0.3, 0.9, 1.0, 0.7 });
     const lateral = try b.addFloats(&.{ 0, 0, 5, 1.1, 30, 0.8 });
-    const ray = try addCar(b, .{ -20, 1.4, -3 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.ray), .object_layer = Layers.moving }, .callbacks = VehicleCallbacks.post_collide }, .{ .longitudinal_friction = longitudinal, .num_longitudinal_friction = 4 });
-    const sphere = try addCar(b, .{ 0, 1.4, -3 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving, .radius = 0.3 }, .callbacks = VehicleCallbacks.post_step }, .{ .lateral_friction = lateral, .num_lateral_friction = 3 });
-    const cylinder = try addCar(b, .{ 20, 0.9, -5 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.cast_cylinder), .object_layer = Layers.moving, .convex_radius_fraction = 0.3 } }, .{});
+    const ray = try addCar(b, .{ -20, 1.4, -3 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.ray), .object_layer = Layers.moving }, .callbacks = VehicleCallbacks.post_collide }, .{ .longitudinal_friction = longitudinal, .num_longitudinal_friction = 4 });
+    const sphere = try addCar(b, .{ 0, 1.4, -3 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving, .radius = 0.3 }, .callbacks = VehicleCallbacks.post_step }, .{ .lateral_friction = lateral, .num_lateral_friction = 3 });
+    const cylinder = try addCar(b, .{ 20, 0.9, -5 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.cast_cylinder), .object_layer = Layers.moving, .convex_radius_fraction = 0.3 } }, .{});
     const cars = [_]u32{ ray, sphere, cylinder };
 
     b.at(1);
@@ -15934,11 +15935,11 @@ fn buildVehicleWheeledTesterPaths(b: *SceneBuilder) Allocator.Error!void {
     for (0..3) |i|
         _ = try b.body(.{ .position = .{ 38 + 6 * real(i), 0.15, 0 }, .shape = sensor_shape, .motion_type = 0, .is_sensor = 1, .object_layer = Layers.non_moving }, .dont_activate);
 
-    const sphere = try addCar(b, .{ -30, 1.4, -3 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving } }, .{});
-    const cylinder = try addCar(b, .{ -10, 1.4, -3 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.cast_cylinder), .object_layer = Layers.moving } }, .{});
+    const sphere = try addCar(b, .{ -30, 1.4, -3 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving } }, .{});
+    const cylinder = try addCar(b, .{ -10, 1.4, -3 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.cast_cylinder), .object_layer = Layers.moving } }, .{});
     const ray = try addCar(b, .{ 10, 0.85, -0.5 }, .{ .tester = .{ .object_layer = Layers.moving } }, .{});
     const planks = try addCar(b, .{ 20, 0.95, 0 }, .{ .tester = .{ .object_layer = Layers.moving } }, .{});
-    const steep = try addCar(b, .{ 30, 0.85, -0.5 }, .{ .tester = .{ .kind = @intFromEnum(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving, .max_slope_angle = zolt.math.degreesToRadians(15.0) } }, .{});
+    const steep = try addCar(b, .{ 30, 0.85, -0.5 }, .{ .tester = .{ .kind = @backingInt(VehicleTesterKind.cast_sphere), .object_layer = Layers.moving, .max_slope_angle = zolt.math.degreesToRadians(15.0) } }, .{});
     var over_sensors: [3]u32 = undefined;
     for (&over_sensors, 0..) |*car, i|
         car.* = try addCar(b, .{ 38 + 6 * real(i), 0.85, 0 }, .{ .tester = .{ .kind = @intCast(i), .object_layer = Layers.moving } }, .{});
@@ -15962,7 +15963,7 @@ fn buildVehicleWheeledTesterPaths(b: *SceneBuilder) Allocator.Error!void {
     b.at(60);
     try b.objectOp(.vehicle_set_num_steps_between_collision_test_inactive, sphere, .{ .i = &.{0} });
     try b.objectOp(.wheeled_set_driver_input, planks, .{ .f = &.{ 0.6, 0, 0, 0 } });
-    try b.objectOp(.vehicle_set_collision_tester, ray, .{ .i = &.{ @intFromEnum(VehicleTesterKind.ray), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(15.0), 0, 0 } }); // Rejects the ramp
+    try b.objectOp(.vehicle_set_collision_tester, ray, .{ .i = &.{ @backingInt(VehicleTesterKind.ray), Layers.moving }, .f = &.{ 0, 1, 0, zolt.math.degreesToRadians(15.0), 0, 0 } }); // Rejects the ramp
     b.at(110);
     for ([_]u32{ sphere, cylinder, ray, planks, steep }) |car|
         try b.objectOp(.wheeled_set_driver_input, car, .{ .f = &.{ 0, 0, 1.0, 0 } });
@@ -16137,7 +16138,7 @@ fn addTank(b: *SceneBuilder, position: [3]Real, desc_value: SimVehicle, options:
             const end = i == 0 or i == n - 1;
             const z = (0.5 * @as(f32, @floatFromInt(n - 1)) - @as(f32, @floatFromInt(i))) * options.spacing;
             wheels[t * n + i] = .{
-                .kind = @intFromEnum(VehicleWheelKind.tv),
+                .kind = @backingInt(VehicleWheelKind.tv),
                 .position = .{ if (t == 0) options.half_extent[0] else -options.half_extent[0], -0.3, z },
                 .suspension_frequency = 1.0,
                 .radius = if (end) options.end_radius else 0.3,
@@ -16156,7 +16157,7 @@ fn addTank(b: *SceneBuilder, position: [3]Real, desc_value: SimVehicle, options:
 /// The description of a tank of the variants' scenes: Jolt's tracked defaults, the tester in the moving layer
 fn tankDesc(tester: VehicleTesterKind) SimVehicle {
     var v = SimVehicle.defaults(.tracked);
-    v.tester = .{ .kind = @intFromEnum(tester), .object_layer = Layers.moving };
+    v.tester = .{ .kind = @backingInt(tester), .object_layer = Layers.moving };
     v.max_pitch_roll_angle = zolt.math.degreesToRadians(60.0);
     return v;
 }
@@ -16180,7 +16181,7 @@ fn buildVehicleTrackedTerrains(b: *SceneBuilder) Allocator.Error!void {
     var on_height_field_desc = tankDesc(.cast_sphere);
     on_height_field_desc.tester.radius = 0.3;
     on_height_field_desc.callbacks = VehicleCallbacks.post_step;
-    on_height_field_desc.combine_friction = @intFromEnum(VehicleCombineFriction.custom);
+    on_height_field_desc.combine_friction = @backingInt(VehicleCombineFriction.custom);
     const on_height_field = try addTank(b, .{ 25, 1.8, -6 }, on_height_field_desc, .{});
     const tanks = [_]u32{ on_mesh, on_height_field };
 
@@ -16230,7 +16231,7 @@ fn buildVehicleTrackedLayouts(b: *SceneBuilder) Allocator.Error!void {
     middle_desc.tester.radius = 0.25;
     middle_desc.engine.max_torque = 650.0;
     middle_desc.tracks[0].max_brake_torque = 9000.0;
-    middle_desc.combine_friction = @intFromEnum(VehicleCombineFriction.custom);
+    middle_desc.combine_friction = @backingInt(VehicleCombineFriction.custom);
     const middle = try addTank(b, .{ 0, 0.95, -10 }, middle_desc, .{ .half_extent = .{ 1.2, 0.4, 2.4 }, .wheels_per_track = 6, .spacing = 0.8, .driven = .{ 2, 3 } });
 
     var sideways_desc = tankDesc(.ray);
@@ -16362,7 +16363,7 @@ fn buildVehicleTrackedFarFromOrigin(b: *SceneBuilder) Allocator.Error!void {
 /// not save the integrated angle), the tester in the moving layer
 fn motorcycleDesc(tester: VehicleTesterKind) SimVehicle {
     var v = SimVehicle.defaults(.motorcycle);
-    v.tester = .{ .kind = @intFromEnum(tester), .object_layer = Layers.moving, .radius = 0.05 };
+    v.tester = .{ .kind = @backingInt(tester), .object_layer = Layers.moving, .radius = 0.05 };
     v.max_pitch_roll_angle = zolt.math.degreesToRadians(60.0);
     return v;
 }
@@ -16388,7 +16389,7 @@ fn buildVehicleMotorcycleTurns(b: *SceneBuilder) Allocator.Error!void {
     var smooth_desc = motorcycleDesc(.cast_cylinder);
     smooth_desc.lean_smoothing_factor = 0.95;
     smooth_desc.lean_spring_constant = 7000.0;
-    smooth_desc.tire_max_impulse = @intFromEnum(VehicleTireMaxImpulse.custom);
+    smooth_desc.tire_max_impulse = @backingInt(VehicleTireMaxImpulse.custom);
     const smooth = try addTestMotorcycle(b, .{ 12, 0.9, -40 }, identity_rotation, smooth_desc);
 
     b.at(1);
@@ -16539,7 +16540,7 @@ fn buildSoftBodyCubeOnFloor(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 90;
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.15, 0.15, 0.15 }, 0.02);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
     try b.softBodyListener(.accept);
     _ = try b.softBody(.{ .settings = cube, .position = .{ 0, 1, 0 }, .rotation = axisAngle(normalize3(.{ 1, 1, 0 }), 0.3), .object_layer = Layers.moving }, .activate);
     _ = try b.body(.{ .position = .{ 0.1, 2, 0 }, .shape = box, .object_layer = Layers.moving }, .activate);
@@ -16601,19 +16602,19 @@ fn buildSoftBodyOps(b: *SceneBuilder) Allocator.Error!void {
     const box = try b.box(.{ 0.15, 0.15, 0.15 }, 0.02);
     _ = try b.body(.{ .position = .{ 3, 1, 0 }, .shape = sensor_box, .motion_type = 0, .is_sensor = 1, .object_layer = Layers.sensor }, .dont_activate);
 
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 5, .spacing = 0.2 });
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 9, .count_z = 9, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .lra_type = 1, .lra_max_distance_multiplier = 1.05, .bend_type = 2, .kinematic = 1 });
-    const skinned = try b.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
-    const sphere = try b.softBodySettings(.{ .kind = @intFromEnum(K.sphere), .count_x = 6, .count_z = 8, .spacing = 0.4, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .bend_compliance = 1.0e-3 });
-    const rods = try b.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 10, .spacing = 0.2, .height = 1, .shear_compliance = 1.0e-4, .kinematic = 1 });
-    const tetrahedron = try b.explicitSoftBodySettings(.{ .kind = @intFromEnum(K.explicit), .compliance = 1.0e-4, .bend_type = 0 }, &.{
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 5, .spacing = 0.2 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 9, .count_z = 9, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .lra_type = 1, .lra_max_distance_multiplier = 1.05, .bend_type = 2, .kinematic = 1 });
+    const skinned = try b.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
+    const sphere = try b.softBodySettings(.{ .kind = @backingInt(K.sphere), .count_x = 6, .count_z = 8, .spacing = 0.4, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .bend_compliance = 1.0e-3 });
+    const rods = try b.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 10, .spacing = 0.2, .height = 1, .shear_compliance = 1.0e-4, .kinematic = 1 });
+    const tetrahedron = try b.explicitSoftBodySettings(.{ .kind = @backingInt(K.explicit), .compliance = 1.0e-4, .bend_type = 0 }, &.{
         .{ 0, 0, 0, 0, 0, 0, 1 },
         .{ 0.4, 0, 0, 0, 0, 0, 1 },
         .{ 0, 0, 0.4, 0, 0, 0, 1 },
         .{ 0, 0.4, 0, 0.5, 0, 0, 0.5 },
     }, &.{ .{ 0, 1, 2 }, .{ 0, 3, 1 }, .{ 0, 2, 3 }, .{ 1, 3, 2 } }, &.{.{ 0, 1, 2, 3 }});
     // Settings that are only compared with the C++ ones (not optimized: no soft body may use them)
-    _ = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 4, .count_z = 5, .spacing = 0.3, .lra_type = 2, .bend_type = 0, .kinematic = 2, .optimize = 0 });
+    _ = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 4, .count_z = 5, .spacing = 0.3, .lra_type = 2, .bend_type = 0, .kinematic = 2, .optimize = 0 });
 
     try b.softBodyListener(.accept);
     const c = try b.softBody(.{ .settings = cube, .position = .{ 0, 1, 0 }, .rotation = axisAngle(normalize3(.{ 0.6, 0.8, 0 }), 0.4), .user_data = 5, .object_layer = Layers.moving }, .activate);
@@ -16680,7 +16681,7 @@ fn buildSoftBodyTestBendConstraint(b: *SceneBuilder) Allocator.Error!void {
     };
     var handles: [x3_values.len]u32 = undefined;
     for (x3_values, &handles, 0..) |x3, *handle, i| {
-        const settings = try b.explicitSoftBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.explicit), .shear_compliance = std.math.floatMax(f32), .bend_compliance = 0, .bend_type = 2 }, &.{
+        const settings = try b.explicitSoftBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.explicit), .shear_compliance = std.math.floatMax(f32), .bend_compliance = 0, .bend_type = 2 }, &.{
             .{ -1, 0, 0, 0, 0, 0, 0 },
             .{ 1, 0, 0, 0, 0, 0, 0 },
             .{ 0, 0, -1, 0, 0, 0, 0 },
@@ -16705,7 +16706,7 @@ fn buildSoftBodyTestBendConstraint(b: *SceneBuilder) Allocator.Error!void {
 /// rigid box of the same size and mass, the same force on both every update
 fn buildSoftBodyTestApplyForce(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 120;
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
     const soft_body = try b.softBody(.{ .settings = cube, .gravity_factor = 0, .linear_damping = 0, .object_layer = Layers.moving }, .activate);
     const box = try b.box(.{ 0.5, 0.5, 0.5 }, 0.05);
     const rigid_body = try b.body(.{ .position = .{ 0, 2, 0 }, .shape = box, .gravity_factor = 0, .linear_damping = 0, .override_mass_properties = 1, .mass = 216, .object_layer = Layers.moving }, .activate);
@@ -16739,7 +16740,7 @@ fn shootSphere(b: *SceneBuilder, sphere: u32, target_position: [3]Real, directio
 fn buildSoftBodyTestLinearCastSphere(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 36;
     b.gravity = .{ 0, 0, 0 };
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 6, .spacing = 0.2 });
     const sphere = try b.sphere(1.0);
     for ([_]SoftBodyListenerMode{ .accept, .accept, .none, .none, .reject, .reject }, 0..) |mode, i| {
         b.at(@intCast(6 * i));
@@ -16757,7 +16758,7 @@ fn buildSoftBodyTestLinearCastSphere(b: *SceneBuilder) Allocator.Error!void {
 fn buildSoftBodyCcdCube(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 40;
     b.gravity = .{ 0, 0, 0 };
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 5, .spacing = 0.25 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 5, .spacing = 0.25 });
     const sphere = try b.sphere(0.6);
     const modes = [_]SoftBodyListenerMode{ .none, .accept, .reject, .sensor, .mass_scales };
     for (0..2 * modes.len) |i| {
@@ -16773,7 +16774,7 @@ fn buildSoftBodyCcdCube(b: *SceneBuilder) Allocator.Error!void {
 /// from below, where only a double sided cloth stops them
 fn buildSoftBodyCcdCloth(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 40;
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cloth), .count_x = 11, .count_z = 11, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .kinematic = 1 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cloth), .count_x = 11, .count_z = 11, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .kinematic = 1 });
     const sphere = try b.sphere(0.3);
     const modes = [_]SoftBodyListenerMode{ .none, .accept, .reject, .sensor, .mass_scales };
     for (0..2 * modes.len) |i| {
@@ -16815,7 +16816,7 @@ fn buildSoftBodyCcdFixedAndRotated(b: *SceneBuilder) Allocator.Error!void {
     b.gravity = .{ 0, 0, 0 };
     const n = 7;
     const spacing: f32 = 0.2;
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cloth), .count_x = n, .count_z = n, .spacing = spacing, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .kinematic = 2 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cloth), .count_x = n, .count_z = n, .spacing = spacing, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .kinematic = 2 });
     const sphere = try b.sphere(0.15);
     // The two faces of the quad x = 2, z = 0 (SoftBodySettingsKind.cloth, row z = 0 is fixed): face (2, 9, 10) has the
     // fixed vertex 2 and the free vertices 9 and 10; face (2, 10, 3) has the fixed vertices 2 and 3, and the operations
@@ -16854,8 +16855,8 @@ fn buildSoftBodyClothLRA(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 75;
     _ = try addFloor(b, 10, 0);
     const ball = try b.sphere(0.5);
-    const euclidean = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 15, .count_z = 15, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-4, .lra_type = 1, .lra_max_distance_multiplier = 1.03, .kinematic = 1 });
-    const geodesic = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 15, .count_z = 15, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-4, .lra_type = 2, .lra_max_distance_multiplier = 1.05, .kinematic = 2 });
+    const euclidean = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 15, .count_z = 15, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-4, .lra_type = 1, .lra_max_distance_multiplier = 1.03, .kinematic = 1 });
+    const geodesic = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 15, .count_z = 15, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-4, .lra_type = 2, .lra_max_distance_multiplier = 1.05, .kinematic = 2 });
     try b.softBodyListener(.accept);
     for ([_]u32{ euclidean, geodesic }, 0..) |settings, i| {
         const x = 4 * real(i);
@@ -16872,7 +16873,7 @@ fn buildSoftBodyClothDihedral(b: *SceneBuilder) Allocator.Error!void {
     const block = try b.box(.{ 0.3, 0.5, 1.0 }, 0.05);
     for ([_]u32{ 2, 1, 0 }, 0..) |bend_type, i| {
         const x = 4 * real(i);
-        const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 12, .count_z = 12, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .bend_type = bend_type });
+        const cloth = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 12, .count_z = 12, .spacing = 0.1, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .bend_type = bend_type });
         _ = try b.body(.{ .position = .{ x, 0.5, 0 }, .shape = block, .motion_type = 0, .object_layer = Layers.non_moving }, .dont_activate);
         _ = try b.softBody(.{ .settings = cloth, .position = .{ x, 1.3, 0.1 }, .rotation = axisAngle(.{ 0, 1, 0 }, 0.3), .friction = 0.5, .object_layer = Layers.moving }, .activate);
     }
@@ -16883,7 +16884,7 @@ fn buildSoftBodyPressureSphere(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 75;
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.25, 0.25, 0.25 }, 0.05);
-    const sphere = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.sphere), .count_x = 8, .count_z = 10, .spacing = 0.5, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .bend_compliance = 1.0e-3 });
+    const sphere = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.sphere), .count_x = 8, .count_z = 10, .spacing = 0.5, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .bend_compliance = 1.0e-3 });
     try b.softBodyListener(.accept);
     const inflated = try b.softBody(.{ .settings = sphere, .position = .{ 0, 0.8, 0 }, .pressure = 2000, .object_layer = Layers.moving }, .activate);
     _ = try b.softBody(.{ .settings = sphere, .position = .{ 3, 0.8, 0 }, .pressure = 0, .object_layer = Layers.moving }, .activate);
@@ -16902,8 +16903,8 @@ fn buildSoftBodyRodChain(b: *SceneBuilder) Allocator.Error!void {
     _ = try addFloor(b, 10, 0);
     const capsule = try b.capsule(0.5, 0.15);
     const ball = try b.sphere(0.25);
-    const fixed = try b.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 16, .spacing = 0.3, .height = 1.5, .compliance = 1.0e-5, .shear_compliance = 1.0e-4, .kinematic = 1 });
-    const free = try b.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 12, .spacing = 0.25, .height = 1.0, .compliance = 1.0e-4, .shear_compliance = 1.0e-3 });
+    const fixed = try b.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 16, .spacing = 0.3, .height = 1.5, .compliance = 1.0e-5, .shear_compliance = 1.0e-4, .kinematic = 1 });
+    const free = try b.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 12, .spacing = 0.25, .height = 1.0, .compliance = 1.0e-4, .shear_compliance = 1.0e-3 });
     try b.softBodyListener(.accept);
     _ = try b.body(.{ .position = .{ 0.2, 1.0, 0 }, .rotation = axisAngle(.{ 1, 0, 0 }, 0.5 * std.math.pi), .shape = capsule, .motion_type = 0, .object_layer = Layers.non_moving }, .dont_activate);
     _ = try b.softBody(.{ .settings = fixed, .position = .{ 0, 2.5, 0 }, .num_iterations = 6, .object_layer = Layers.moving }, .activate);
@@ -16918,8 +16919,8 @@ fn buildSoftBodySkinnedBackStops(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 75;
     _ = try addFloor(b, 10, 0);
     const ball = try b.sphere(0.2);
-    const back_stop = try b.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 8, .count_z = 9, .count_extra = 4, .spacing = 0.15, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.2, .back_stop_distance = 0.02, .back_stop_radius = 0.5 });
-    const no_back_stop = try b.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 8, .count_z = 9, .count_extra = 4, .spacing = 0.15, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3 });
+    const back_stop = try b.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 8, .count_z = 9, .count_extra = 4, .spacing = 0.15, .compliance = 1.0e-4, .shear_compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.2, .back_stop_distance = 0.02, .back_stop_radius = 0.5 });
+    const no_back_stop = try b.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 8, .count_z = 9, .count_extra = 4, .spacing = 0.15, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3 });
     try b.softBodyListener(.accept);
     const skinned = [_]u32{
         try b.softBody(.{ .settings = back_stop, .position = .{ 0, 1, 0 }, .object_layer = Layers.moving }, .activate),
@@ -16949,8 +16950,8 @@ fn buildSoftBodySensor(b: *SceneBuilder) Allocator.Error!void {
     const sensor_ball = try b.sphere(0.5);
     _ = try b.body(.{ .position = .{ 0, 1.2, 0 }, .shape = sensor_box, .motion_type = 0, .is_sensor = 1, .object_layer = Layers.sensor }, .dont_activate);
     _ = try b.body(.{ .position = .{ 2, 0.6, -2 }, .shape = sensor_ball, .motion_type = 1, .is_sensor = 1, .linear_velocity = .{ 0, 0, 2 }, .object_layer = Layers.sensor }, .activate);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 4, .spacing = 0.15 });
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 8, .count_z = 8, .spacing = 0.1, .compliance = 1.0e-4 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 4, .spacing = 0.15 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 8, .count_z = 8, .spacing = 0.1, .compliance = 1.0e-4 });
     try b.softBodyListener(.accept);
     _ = try b.softBody(.{ .settings = cube, .position = .{ 0, 2.2, 0 }, .object_layer = Layers.moving }, .activate);
     _ = try b.softBody(.{ .settings = cloth, .position = .{ 2, 0.4, 0 }, .object_layer = Layers.moving }, .activate);
@@ -16968,7 +16969,7 @@ fn buildSoftBodySleepAndWake(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 200;
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.2, 0.2, 0.2 }, 0.05);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 4, .spacing = 0.2 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 4, .spacing = 0.2 });
     try b.softBodyListener(.accept);
     const hit = try b.softBody(.{ .settings = cube, .position = .{ 0, 0.4, 0 }, .object_layer = Layers.moving }, .activate);
     const woken = try b.softBody(.{ .settings = cube, .position = .{ 3, 0.4, 0 }, .object_layer = Layers.moving }, .activate);
@@ -16989,8 +16990,8 @@ fn buildSoftBodyUpdatePositionFalse(b: *SceneBuilder) Allocator.Error!void {
     _ = try addFloor(b, 10, 0);
     const ball = try b.sphere(0.4);
     _ = try b.body(.{ .position = .{ 0, 0.4, 0 }, .shape = ball, .motion_type = 0, .object_layer = Layers.non_moving }, .dont_activate);
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 10, .count_z = 10, .spacing = 0.12, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3 });
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 4, .spacing = 0.2 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 10, .count_z = 10, .spacing = 0.12, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 4, .spacing = 0.2 });
     try b.softBodyListener(.accept);
     _ = try b.softBody(.{ .settings = cloth, .position = .{ 0, 1.2, 0 }, .update_position = 0, .object_layer = Layers.moving }, .activate);
     const c = try b.softBody(.{ .settings = cube, .position = .{ 3, 1, 0 }, .rotation = axisAngle(normalize3(.{ 1, 0, 1 }), 0.3), .update_position = 0, .object_layer = Layers.moving }, .activate);
@@ -17005,7 +17006,7 @@ fn buildSoftBodySeveralOnOneBody(b: *SceneBuilder) Allocator.Error!void {
     _ = try addFloor(b, 10, 0);
     const platform = try b.box(.{ 1.5, 0.1, 1.5 }, 0.05);
     _ = try b.body(.{ .position = .{ 0, 0.1, 0 }, .shape = platform, .friction = 0.6, .object_layer = Layers.moving }, .activate);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 4, .spacing = 0.15 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 4, .spacing = 0.15 });
     try b.softBodyListener(.mass_scales);
     var handles: [4]u32 = undefined;
     for (&handles, 0..) |*handle, i| {
@@ -17026,9 +17027,9 @@ fn buildSoftBodySaveRestore(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 60;
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.2, 0.2, 0.2 }, 0.05);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 4, .spacing = 0.2 });
-    const rods = try b.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 10, .spacing = 0.2, .height = 1, .shear_compliance = 1.0e-4, .kinematic = 1 });
-    const skinned = try b.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 4, .spacing = 0.2 });
+    const rods = try b.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 10, .spacing = 0.2, .height = 1, .shear_compliance = 1.0e-4, .kinematic = 1 });
+    const skinned = try b.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
     try b.softBodyListener(.accept);
     const c = try b.softBody(.{ .settings = cube, .position = .{ 0, 1, 0 }, .object_layer = Layers.moving }, .activate);
     _ = try b.softBody(.{ .settings = rods, .position = .{ 3, 2.5, 0 }, .object_layer = Layers.moving }, .activate);
@@ -17057,9 +17058,9 @@ fn buildSoftBodyCollisionSteps2(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 50;
     b.collision_steps = 2;
     _ = try addFloor(b, 10, 0);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 5, .spacing = 0.15 });
-    const rods = try b.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 8, .spacing = 0.2, .height = 0.8, .shear_compliance = 1.0e-4, .kinematic = 1 });
-    const skinned = try b.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 5, .spacing = 0.15 });
+    const rods = try b.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 8, .spacing = 0.2, .height = 0.8, .shear_compliance = 1.0e-4, .kinematic = 1 });
+    const skinned = try b.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 6, .count_z = 7, .count_extra = 3, .spacing = 0.2, .compliance = 1.0e-4, .kinematic = 2, .skin_max_distance = 0.3, .back_stop_distance = 0.05, .back_stop_radius = 10 });
     try b.softBodyListener(.accept);
     _ = try b.softBody(.{ .settings = cube, .position = .{ 0, 1, 0 }, .rotation = axisAngle(normalize3(.{ 0, 1, 1 }), 0.4), .object_layer = Layers.moving }, .activate);
     _ = try b.softBody(.{ .settings = rods, .position = .{ 3, 2, 0 }, .object_layer = Layers.moving }, .activate);
@@ -17078,7 +17079,7 @@ fn buildSoftBodyLargeCloth(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = 40;
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.15, 0.15, 0.15 }, 0.05);
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cloth), .count_x = 30, .count_z = 30, .spacing = 0.05, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .lra_type = 1, .lra_max_distance_multiplier = 1.03, .bend_type = 2, .kinematic = 1 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cloth), .count_x = 30, .count_z = 30, .spacing = 0.05, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3, .lra_type = 1, .lra_max_distance_multiplier = 1.03, .bend_type = 2, .kinematic = 1 });
     try b.softBodyListener(.accept);
     _ = try b.softBody(.{ .settings = cloth, .position = .{ 0, 1.5, 0 }, .object_layer = Layers.moving }, .activate);
     _ = try b.body(.{ .position = .{ 0.1, 2.2, -0.05 }, .shape = box, .object_layer = Layers.moving }, .activate);
@@ -17092,10 +17093,10 @@ fn buildSoftBodyPartialBatches(b: *SceneBuilder) Allocator.Error!void {
     _ = try addFloor(b, 10, 0);
     const box = try b.box(.{ 0.2, 0.2, 0.2 }, 0.05);
     const settings = [_]u32{
-        try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 9, .count_z = 7, .spacing = 0.1, .compliance = 1.0e-4 }),
-        try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 4, .spacing = 0.15 }),
-        try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 13, .count_z = 5, .spacing = 0.1, .compliance = 1.0e-4, .bend_type = 2, .bend_compliance = 1.0e-3 }),
-        try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 5, .spacing = 0.12 }),
+        try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 9, .count_z = 7, .spacing = 0.1, .compliance = 1.0e-4 }),
+        try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 4, .spacing = 0.15 }),
+        try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 13, .count_z = 5, .spacing = 0.1, .compliance = 1.0e-4, .bend_type = 2, .bend_compliance = 1.0e-3 }),
+        try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 5, .spacing = 0.12 }),
     };
     try b.softBodyListener(.accept);
     for (settings, 0..) |s, i|
@@ -17125,8 +17126,8 @@ fn buildSoftBodyShapes(b: *SceneBuilder) Allocator.Error!void {
     const hull = try b.convexHull(&.{ .{ -0.4, 0, -0.4 }, .{ 0.4, 0, -0.4 }, .{ 0, 0, 0.5 }, .{ 0, 0.6, 0 } }, 0.05);
     const scaled = try b.scaled(box, .{ 1.5, 0.5, 1.5 });
     const rotated = try b.rotatedTranslated(box, .{ 0, 0.3, 0 }, axisAngle(.{ 0, 1, 0 }, 0.6));
-    const cloth = try b.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 9, .count_z = 9, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3 });
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 4, .spacing = 0.15 });
+    const cloth = try b.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 9, .count_z = 9, .spacing = 0.15, .compliance = 1.0e-5, .shear_compliance = 1.0e-5, .bend_compliance = 1.0e-3 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 4, .spacing = 0.15 });
     try b.softBodyListener(.accept);
     const statics = [_]u32{ compound, mesh, height_field, hull, scaled, rotated };
     for (statics, 0..) |shape, i| {
@@ -17152,7 +17153,7 @@ const soft_body_many_sleep_update = 31;
 fn buildSoftBodyManyGoToSleep(b: *SceneBuilder) Allocator.Error!void {
     b.num_updates = soft_body_many_sleep_update + 5;
     _ = try addFloor(b, 10, 0);
-    const cube = try b.softBodySettings(.{ .kind = @intFromEnum(SoftBodySettingsKind.cube), .count_x = 2, .spacing = 0.2 });
+    const cube = try b.softBodySettings(.{ .kind = @backingInt(SoftBodySettingsKind.cube), .count_x = 2, .spacing = 0.2 });
     for (0..soft_body_many_count) |i| {
         const x = 0.5 * real(i % 10) - 2.25;
         const z = 0.5 * real(i / 10) - 1.75;

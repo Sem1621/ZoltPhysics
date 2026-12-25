@@ -8,7 +8,7 @@ const Vec4 = @import("Vec4.zig").Vec4;
 
 /// Vector of 4 32 bit unsigned integers. Also used as a mask for the comparison functions of
 /// Vec3 / Vec4, where "true" means that the highest bit of a component is set.
-pub const UVec4 = extern struct {
+pub const UVec4 = struct {
     pub const Type = @Vector(4, u32);
 
     value: Type,
@@ -160,7 +160,7 @@ pub const UVec4 = extern struct {
 
     /// Swizzle the elements in the vector
     pub fn swizzle(self: UVec4, comptime sx: Swizzle, comptime sy: Swizzle, comptime sz: Swizzle, comptime sw: Swizzle) UVec4 {
-        return .{ .value = @shuffle(u32, self.value, undefined, @Vector(4, i32){ @intFromEnum(sx), @intFromEnum(sy), @intFromEnum(sz), @intFromEnum(sw) }) };
+        return .{ .value = @shuffle(u32, self.value, undefined, @Vector(4, i32){ @backingInt(sx), @backingInt(sy), @backingInt(sz), @backingInt(sw) }) };
     }
 
     /// Component wise multiplication of two integer vectors (stores low 32 bits of result only) (operator *)

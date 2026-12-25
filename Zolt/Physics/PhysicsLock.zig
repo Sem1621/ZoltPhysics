@@ -44,8 +44,8 @@ pub const PhysicsLock = struct {
     pub fn checkLock(context: PhysicsLockContext, lock_type: PhysicsLockTypes) void {
         if (Core.enable_asserts) {
             const mutexes = getLockedMutexes(context);
-            std.debug.assert(@intFromEnum(lock_type) > mutexes.*); // A lock of same or higher priority was already taken, this can create a deadlock!
-            mutexes.* = mutexes.* | @intFromEnum(lock_type);
+            std.debug.assert(@backingInt(lock_type) > mutexes.*); // A lock of same or higher priority was already taken, this can create a deadlock!
+            mutexes.* = mutexes.* | @backingInt(lock_type);
         }
     }
 
@@ -53,8 +53,8 @@ pub const PhysicsLock = struct {
     pub fn checkUnlock(context: PhysicsLockContext, lock_type: PhysicsLockTypes) void {
         if (Core.enable_asserts) {
             const mutexes = getLockedMutexes(context);
-            std.debug.assert((mutexes.* & @intFromEnum(lock_type)) != 0); // Mutex was not locked!
-            mutexes.* = mutexes.* & ~@intFromEnum(lock_type);
+            std.debug.assert((mutexes.* & @backingInt(lock_type)) != 0); // Mutex was not locked!
+            mutexes.* = mutexes.* & ~@backingInt(lock_type);
         }
     }
 

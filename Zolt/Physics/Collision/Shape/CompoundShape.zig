@@ -1847,7 +1847,7 @@ test "CompoundShape: binary state and sub shape state" {
     var buffer: [512]u8 = undefined;
     const bytes = saveToBuffer(shape, &buffer);
     try testing.expectEqual(@as(usize, 1 + 8 + 12 + 12 + 12 + 4 + 4 + 4 * (4 + 12 + 12)), bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.user4), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.user4), bytes[0]);
 
     // Restore into a default constructed compound (Shape.restoreFromBinaryState reads the sub type)
     var restored = LinearCompoundShape.initDefault(allocator);

@@ -13,7 +13,7 @@ pub const MotionType = enum(u8) {
 
 test "MotionType values" {
     const std = @import("std");
-    try std.testing.expectEqual(@as(u8, 0), @intFromEnum(MotionType.static));
-    try std.testing.expectEqual(@as(u8, 1), @intFromEnum(MotionType.kinematic));
-    try std.testing.expectEqual(@as(u8, 2), @intFromEnum(MotionType.dynamic));
+    try std.testing.expectEqual(@as(u8, 0), @backingInt(MotionType.static));
+    try std.testing.expectEqual(@as(u8, 1), @backingInt(MotionType.kinematic));
+    try std.testing.expectEqual(@as(u8, 2), @backingInt(MotionType.dynamic));
 }

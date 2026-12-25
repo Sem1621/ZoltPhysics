@@ -64,7 +64,7 @@ fn writeValue(writer: *Writer, value: anytype) Writer.Error!void {
         },
         .@"struct", .@"union", .@"enum" => {
             if (@hasDecl(T, "format")) return writer.print("{f}", .{value});
-            if (@typeInfo(T) == .@"enum") return writer.print("{d}", .{@intFromEnum(value)});
+            if (@typeInfo(T) == .@"enum") return writer.print("{d}", .{@backingInt(value)});
             @compileError("convertToString: " ++ @typeName(T) ++ " has no format method");
         },
         else => @compileError("convertToString: unsupported type " ++ @typeName(T)),
@@ -469,7 +469,7 @@ pub fn nibbleToBinary(nibble: u32) [:0]const u8 {
 
 test "stringFormat trims to the size of the internal buffer" {
     const allocator = std.testing.allocator;
-    const long = "x" ** 2000;
+    const long = &@as([2000]u8, @splat('x'));
     const s = try stringFormat(allocator, "{s}", .{long});
     defer allocator.free(s);
     try std.testing.expectEqual(@as(usize, 1023), s.len);

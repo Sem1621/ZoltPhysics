@@ -117,7 +117,7 @@ pub const VehicleTrack = struct {
 };
 
 /// The tracks of a vehicle, indexed by TrackSide (VehicleTracks)
-pub const VehicleTracks = [@intFromEnum(TrackSide.num)]VehicleTrack;
+pub const VehicleTracks = [@backingInt(TrackSide.num)]VehicleTrack;
 
 const testing = std.testing;
 
@@ -162,6 +162,6 @@ test "VehicleTrackSettings defaults, binary state, copies" {
     try testing.expectEqual(@as(u32, 2), other.driven_wheel);
 
     var tracks: VehicleTracks = .{ .{}, .{} };
-    tracks[@intFromEnum(TrackSide.right)].angular_velocity = 3.0;
+    tracks[@backingInt(TrackSide.right)].angular_velocity = 3.0;
     try testing.expectEqual(@as(f32, 3.0), tracks[1].angular_velocity);
 }

@@ -257,7 +257,7 @@ test "SpringPart frequency and damping and settings dispatch" {
 
     // A mode outside the named values (any uint8 is a valid ESpringMode) leaves the effective mass and the part unchanged
     for ([_]u8{ 3, 0xFF }) |mode_byte| {
-        const settings = SpringSettings.init(@enumFromInt(mode_byte), 3.0, 0.75);
+        const settings = SpringSettings.init(@fromBackingInt(@intCast(mode_byte)), 3.0, 0.75);
         var part_unnamed: SpringPart = .{};
         part_unnamed.calculateSpringPropertiesWithBias(0.5);
         var em: f32 = -12345.0;

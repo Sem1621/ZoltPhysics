@@ -121,7 +121,7 @@ fn randomInteger(arena: Allocator, r: std.Random) !?[]const u8 {
 }
 
 fn randomFloatWord(arena: Allocator, r: std.Random, comptime T: type) !?[]const u8 {
-    const Bits = std.meta.Int(.unsigned, @bitSizeOf(T));
+    const Bits = @Int(.unsigned, @bitSizeOf(T));
     const signs = [_][]const u8{ "", "", "", "-", "+" };
     const sign = signs[r.uintLessThan(usize, signs.len)];
     switch (r.uintLessThan(u32, 6)) {
@@ -134,7 +134,7 @@ fn randomFloatWord(arena: Allocator, r: std.Random, comptime T: type) !?[]const 
         // A random value of the other width (rounding)
         2 => {
             const Other = if (T == f32) f64 else f32;
-            const value: Other = @bitCast(r.int(std.meta.Int(.unsigned, @bitSizeOf(Other))));
+            const value: Other = @bitCast(r.int(@Int(.unsigned, @bitSizeOf(Other))));
             if (!std.math.isFinite(value)) return null;
             return try std.fmt.allocPrint(arena, "{e}", .{value});
         },

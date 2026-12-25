@@ -790,7 +790,7 @@ test "Default values and constants parity" {
         jolt.jolt_collide_shape_settings_defaults(&enums, &floats);
         const s: CollideShapeSettings = .{};
         const b: CollideSettingsBase = .{};
-        const z_enums = [5]u32{ @intFromEnum(s.active_edge_mode), @intFromEnum(s.collect_faces_mode), @intFromEnum(s.back_face_mode), @intFromEnum(b.active_edge_mode), @intFromEnum(b.collect_faces_mode) };
+        const z_enums = [5]u32{ @backingInt(s.active_edge_mode), @backingInt(s.collect_faces_mode), @backingInt(s.back_face_mode), @backingInt(b.active_edge_mode), @backingInt(b.collect_faces_mode) };
         const z_floats = [_]f32{ s.collision_tolerance, s.penetration_tolerance } ++ arr3(s.active_edge_movement_direction) ++ [_]f32{ s.max_separation_distance, s.internal_edge_removal_vertex_tolerance_sq, b.collision_tolerance, b.penetration_tolerance } ++ arr3(b.active_edge_movement_direction);
         const S = struct { enums: [5]u32, floats: [12]f32 };
         checker.check("CollideShapeSettings", S{ .enums = z_enums, .floats = z_floats }, S{ .enums = enums, .floats = floats });
@@ -801,10 +801,10 @@ test "Default values and constants parity" {
         var values: [5]u32 = undefined;
         jolt.jolt_ray_cast_settings_defaults(&values);
         var s: RayCastSettings = .{};
-        var z: [5]u32 = .{ @intFromEnum(s.back_face_mode_triangles), @intFromEnum(s.back_face_mode_convex), @intFromBool(s.treat_convex_as_solid), 0, 0 };
+        var z: [5]u32 = .{ @backingInt(s.back_face_mode_triangles), @backingInt(s.back_face_mode_convex), @intFromBool(s.treat_convex_as_solid), 0, 0 };
         s.setBackFaceMode(.collide_with_back_faces);
-        z[3] = @intFromEnum(s.back_face_mode_triangles);
-        z[4] = @intFromEnum(s.back_face_mode_convex);
+        z[3] = @backingInt(s.back_face_mode_triangles);
+        z[4] = @backingInt(s.back_face_mode_convex);
         checker.check("RayCastSettings", z, values);
     }
 

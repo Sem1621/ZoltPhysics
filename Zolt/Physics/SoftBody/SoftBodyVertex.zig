@@ -17,7 +17,7 @@ const BodyID = @import("../Body/BodyID.zig").BodyID;
 /// Note that at run-time you should only modify the inverse mass and/or velocity of a vertex to control the soft body.
 /// Modifying the position can lead to missed collisions.
 /// The other members are used internally by the soft body solver.
-pub const SoftBodyVertex = extern struct {
+pub const SoftBodyVertex = struct {
     /// Internal use only. Position at the previous time step
     previous_position: Vec3,
     /// Position, relative to the center of mass of the soft body
@@ -29,7 +29,7 @@ pub const SoftBodyVertex = extern struct {
     /// Internal use only. Index in the colliding shapes list of the body we may collide with
     colliding_shape_index: i32,
     /// True if the vertex has collided with anything in the last update
-    has_contact: bool,
+    has_contact: bool align(4),
     /// Internal use only. Used while finding the collision plane, stores the largest penetration found so far
     largest_penetration: f32,
     /// Inverse mass (1 / mass)

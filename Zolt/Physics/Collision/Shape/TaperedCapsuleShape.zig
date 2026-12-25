@@ -881,9 +881,9 @@ test "TaperedCapsuleShape: CollideSoftBodyVertices" {
 
     var positions = [_]Vec3{ Vec3.init(0, 3, 0), Vec3.init(0, 2.25, 0), Vec3.init(0, -2, 0), Vec3.init(0.5, 0, 0), Vec3.init(0, -1.75, 0), Vec3.zero() };
     var inv_masses = [_]f32{ 1, 1, 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** positions.len;
-    var penetrations = [_]f32{-math.flt_max} ** positions.len;
-    var indices = [_]i32{-1} ** positions.len;
+    var planes: [positions.len]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [positions.len]f32 = @splat(-math.flt_max);
+    var indices: [positions.len]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     shape.collideSoftBodyVertices(Mat44.identity(), Vec3.one(), &vertices, positions.len, 3);
 
@@ -912,9 +912,9 @@ test "TaperedCapsuleShape: CollideSoftBodyVertices" {
     // Flipped along Y and translated: the top sphere is at the bottom
     var flipped_positions = [_]Vec3{ Vec3.init(1, -1, 0), Vec3.init(1, 1, 0) };
     var flipped_inv_masses = [_]f32{ 1, 1 };
-    var flipped_planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 2;
-    var flipped_penetrations = [_]f32{-math.flt_max} ** 2;
-    var flipped_indices = [_]i32{-1} ** 2;
+    var flipped_planes: [2]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var flipped_penetrations: [2]f32 = @splat(-math.flt_max);
+    var flipped_indices: [2]i32 = @splat(-1);
     const flipped_vertices = CollideSoftBodyVertexIterator.init(.init(&flipped_positions[0], .{}), .init(&flipped_inv_masses[0], .{}), .init(&flipped_planes[0], .{}), .init(&flipped_penetrations[0], .{}), .init(&flipped_indices[0], .{}));
     shape.collideSoftBodyVertices(Mat44.translation(Vec3.init(1, 2, 0)), Vec3.init(1, -1, 1), &flipped_vertices, 2, 0);
     try testing.expectEqual(@as(f32, -0.25), flipped_penetrations[0]); // 3 below the center

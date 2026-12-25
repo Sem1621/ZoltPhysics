@@ -706,9 +706,9 @@ test "SphereShape: CollideSoftBodyVertices" {
 
     var positions = [_]Vec3{ Vec3.init(1, 2.5, 3), Vec3.init(1, 2, 3), Vec3.init(1, 6, 3), Vec3.init(3, 2, 3) };
     var inv_masses = [_]f32{ 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 4;
+    var planes: [4]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
     var penetrations: [4]f32 = .{ -math.flt_max, -math.flt_max, 0.5, -math.flt_max };
-    var indices = [_]i32{-1} ** 4;
+    var indices: [4]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     sphere.asShape().collideSoftBodyVertices(Mat44.translation(Vec3.init(1, 2, 3)), Vec3.replicate(2.0), &vertices, 4, 7);
 
@@ -772,7 +772,7 @@ test "SphereShape: binary state, restoreFromBinaryState and the registration" {
     const functions = ShapeFunctions.get(.sphere);
     try testing.expect(functions.construct != null);
     try testing.expect(functions.color.eql(Color.green));
-    try testing.expect(RegisterTypes.registry.shape_functions[@intFromEnum(ShapeSubType.sphere)].construct == functions.construct);
+    try testing.expect(RegisterTypes.registry.shape_functions[@backingInt(ShapeSubType.sphere)].construct == functions.construct);
 }
 
 test "SphereShape: every creation path that allocates reports out of memory" {

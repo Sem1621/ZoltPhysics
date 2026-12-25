@@ -386,7 +386,7 @@ test "AngleConstraintPart springs" {
 
     // A spring mode outside the named values (e.g. a restored mode byte) matches no case of Jolt's switch: the effective
     // mass and the spring part keep their previous values
-    const unnamed_mode = SpringSettings.init(@enumFromInt(7), 4.0, 0.25);
+    const unnamed_mode = SpringSettings.init(@fromBackingInt(@intCast(7)), 4.0, 0.25);
     var limit_unnamed = soft;
     limit_unnamed.calculateConstraintPropertiesWithSettingsForLimit(dt, body1, body2, axis, 0.0, 0.2, &unnamed_mode);
     try testing.expectEqual(soft.effective_mass, limit_unnamed.effective_mass);

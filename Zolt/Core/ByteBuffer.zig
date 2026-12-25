@@ -14,6 +14,7 @@
 const std = @import("std");
 const Core = @import("Core.zig");
 const math = @import("../Math/Math.zig");
+const Reflection = @import("Reflection.zig");
 
 /// Underlying data type for ByteBuffer
 pub const ByteBufferVector = std.array_list.Aligned(u8, .fromByteUnits(Core.cache_line_size));
@@ -108,10 +109,10 @@ pub const ByteBuffer = struct {
 fn needsDefaultInitialization(comptime T: type) bool {
     switch (@typeInfo(T)) {
         .@"struct" => |info| {
-            for (info.fields) |field| {
-                if (field.is_comptime)
+            for (Reflection.structFields(T)) |field| {
+                if (field.attrs.@"comptime")
                     continue;
-                if (field.default_value_ptr != null or (info.layout != .@"packed" and needsDefaultInitialization(field.type)))
+                if (field.attrs.default_value_ptr != null or (info.layout != .@"packed" and needsDefaultInitialization(field.type)))
                     return true;
             }
             return false;
@@ -126,10 +127,10 @@ fn needsDefaultInitialization(comptime T: type) bool {
 fn defaultInitialize(comptime T: type, ptr: *T) void {
     switch (@typeInfo(T)) {
         .@"struct" => |info| {
-            inline for (info.fields) |field| {
-                if (field.is_comptime) {
+            inline for (Reflection.structFields(T)) |field| {
+                if (field.attrs.@"comptime") {
                     // Nothing to initialize
-                } else if (field.defaultValue()) |value| {
+                } else if (field.attrs.defaultValue(field.type)) |value| {
                     @field(ptr, field.name) = value;
                 } else if (info.layout != .@"packed" and comptime needsDefaultInitialization(field.type)) {
                     defaultInitialize(field.type, &@field(ptr, field.name));

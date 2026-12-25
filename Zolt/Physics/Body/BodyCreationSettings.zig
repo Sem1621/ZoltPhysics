@@ -461,7 +461,7 @@ pub const BodyCreationSettings = struct {
     /// Read an enum as its tag integer (Jolt reads the raw byte). Keeps the current value and returns false when the
     /// integer is not a value of E.
     fn readEnum(comptime E: type, stream: StreamIn, value: *E) bool {
-        var raw: @typeInfo(E).@"enum".tag_type = @intFromEnum(value.*);
+        var raw: @typeInfo(E).@"enum".tag_type = @backingInt(value.*);
         stream.read(&raw);
         value.* = std.enums.fromInt(E, raw) orelse return false;
         return true;
@@ -648,7 +648,7 @@ test "BodyCreationSettings: saveBinaryState / restoreBinaryState" {
     settings.saveBinaryState(out.streamOut());
     const bytes = writer.buffered();
     try testing.expectEqual(@as(usize, binary_state_size), bytes.len);
-    try testing.expectEqual(@as(u8, @intFromEnum(MotionType.kinematic)), bytes[motion_type_offset]);
+    try testing.expectEqual(@as(u8, @backingInt(MotionType.kinematic)), bytes[motion_type_offset]);
 
     // Restore into default settings: everything but the shape, the group filter and the user data
     var reader: std.Io.Reader = .fixed(bytes);

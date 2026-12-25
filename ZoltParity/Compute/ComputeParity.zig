@@ -11,6 +11,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
+const Reflection = zolt.Reflection;
 
 const ComputeBuffer = zolt.ComputeBuffer;
 const ComputeSystem = zolt.ComputeSystem;
@@ -53,13 +54,13 @@ pub const BindingDesc = extern struct {
             .buffer => .buffer,
             .rw_buffer => .rw_buffer,
         };
-        return .{ .name = name, .data = @ptrCast(items.ptr), .size = items.len, .stride = @sizeOf(T), .kind = kind, .type = @intFromEnum(buffer_type) };
+        return .{ .name = name, .data = @ptrCast(items.ptr), .size = items.len, .stride = @sizeOf(T), .kind = kind, .type = @backingInt(buffer_type) };
     }
 
     /// The same binding with another buffer type
     pub fn withType(self: BindingDesc, buffer_type: ComputeBuffer.Type) BindingDesc {
         var result = self;
-        result.type = @intFromEnum(buffer_type);
+        result.type = @backingInt(buffer_type);
         return result;
     }
 
@@ -102,7 +103,7 @@ fn zoltDispatch(allocator: Allocator, system: *ComputeSystem, name: []const u8, 
     defer for (buffers) |*b| b.deinit();
     for (bindings, buffers) |b, *buffer| {
         if (b.flags & BindingDesc.flag_null == 0)
-            buffer.* = try system.createComputeBuffer(@enumFromInt(b.type), b.size, b.stride, if (b.flags & BindingDesc.flag_no_data != 0) null else b.bytes());
+            buffer.* = try system.createComputeBuffer(@fromBackingInt(@intCast(b.type)), b.size, b.stride, if (b.flags & BindingDesc.flag_no_data != 0) null else b.bytes());
     }
 
     var queue = try system.createComputeQueue();
@@ -285,7 +286,7 @@ test "ComputeParity: layouts and constants of the shared structs" {
     defer expected.deinit(std.testing.allocator);
     inline for (types) |T| {
         try expected.append(std.testing.allocator, @sizeOf(T));
-        inline for (@typeInfo(T).@"struct".fields) |field|
+        inline for (Reflection.structFields(T)) |field|
             try expected.append(std.testing.allocator, @offsetOf(T, field.name));
     }
 

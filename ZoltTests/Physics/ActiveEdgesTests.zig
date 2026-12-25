@@ -71,7 +71,7 @@ fn createMeshShape() !Ref(ShapeSettings) {
 
 // Create a flat height field shape that has the same properties as the mesh shape
 fn createHeightFieldShape() !Ref(ShapeSettings) {
-    const samples = [_]f32{0} ** (8 * 8);
+    const samples: [8 * 8]f32 = @splat(0);
     return .init((try HeightFieldShapeSettings.create(allocator, &samples, Vec3.init(-3.5, 0, -3.5), Vec3.one(), 8, .{})).asShapeSettings());
 }
 

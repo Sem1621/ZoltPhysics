@@ -22,7 +22,7 @@ const BitsType = @Vector(4, u64);
 
 /// 3 component vector of doubles (stored as 4 vectors).
 /// Note that we keep the 4th component the same as the 3rd component to avoid divisions by zero when JPH_FLOATING_POINT_EXCEPTIONS_ENABLED defined
-pub const DVec3 = extern struct {
+pub const DVec3 = struct {
     /// Underlying vector type
     pub const Type = @Vector(4, f64);
 

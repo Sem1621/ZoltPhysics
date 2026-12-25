@@ -928,9 +928,9 @@ test "CapsuleShape: CollideSoftBodyVertices" {
     // Scale 2: half height 2, radius 1
     var positions = [_]Vec3{ Vec3.init(1, 2.5, 3.5), Vec3.init(1, 2, 3), Vec3.init(1, 5, 3), Vec3.init(1, -1.5, 3), Vec3.init(1, 2, 3) };
     var inv_masses = [_]f32{ 1, 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 5;
+    var planes: [5]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
     var penetrations: [5]f32 = .{ -math.flt_max, -math.flt_max, -math.flt_max, 0.0, -math.flt_max };
-    var indices = [_]i32{-1} ** 5;
+    var indices: [5]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     capsule.asShape().collideSoftBodyVertices(Mat44.translation(Vec3.init(1, 2, 3)), Vec3.replicate(-2.0), &vertices, 5, 7);
 

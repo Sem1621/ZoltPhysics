@@ -11,7 +11,7 @@ const UVec4 = @import("UVec4.zig").UVec4;
 const Vec3 = @import("Vec3.zig").Vec3;
 
 /// Vector of 4 floats, aligned to 16 bytes
-pub const Vec4 = extern struct {
+pub const Vec4 = struct {
     pub const Type = @Vector(4, f32);
 
     value: Type,
@@ -304,7 +304,7 @@ pub const Vec4 = extern struct {
 
     /// Swizzle the elements in the vector
     pub fn swizzle(self: Vec4, comptime sx: Swizzle, comptime sy: Swizzle, comptime sz: Swizzle, comptime sw: Swizzle) Vec4 {
-        return .{ .value = @shuffle(f32, self.value, undefined, @Vector(4, i32){ @intFromEnum(sx), @intFromEnum(sy), @intFromEnum(sz), @intFromEnum(sw) }) };
+        return .{ .value = @shuffle(f32, self.value, undefined, @Vector(4, i32){ @backingInt(sx), @backingInt(sy), @backingInt(sz), @backingInt(sw) }) };
     }
 
     /// Replicate the X component to all components

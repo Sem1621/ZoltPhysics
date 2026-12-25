@@ -78,27 +78,27 @@ pub const Registry = struct {
 
     /// Register a collide shape function in the collision table (sRegisterCollideShape)
     pub fn registerCollideShape(self: *Registry, type1: ShapeSubType, type2: ShapeSubType, function: CollideShape) void {
-        self.collide_shape[@intFromEnum(type1)][@intFromEnum(type2)] = function;
+        self.collide_shape[@backingInt(type1)][@backingInt(type2)] = function;
     }
 
     /// Register a cast shape function in the collision table (sRegisterCastShape)
     pub fn registerCastShape(self: *Registry, type1: ShapeSubType, type2: ShapeSubType, function: CastShape) void {
-        self.cast_shape[@intFromEnum(type1)][@intFromEnum(type2)] = function;
+        self.cast_shape[@backingInt(type1)][@backingInt(type2)] = function;
     }
 
     /// Get an entry in the ShapeFunctions registry for a particular sub type (ShapeFunctions::sGet during registration)
     pub fn shapeFunctions(self: *Registry, sub_type: ShapeSubType) *ShapeFunctions {
-        return &self.shape_functions[@intFromEnum(sub_type)];
+        return &self.shape_functions[@backingInt(sub_type)];
     }
 
     /// The registered collide function (sCollideShape[type1][type2])
     pub fn getCollideShape(self: *const Registry, type1: ShapeSubType, type2: ShapeSubType) CollideShape {
-        return self.collide_shape[@intFromEnum(type1)][@intFromEnum(type2)];
+        return self.collide_shape[@backingInt(type1)][@backingInt(type2)];
     }
 
     /// The registered cast function (sCastShape[type1][type2])
     pub fn getCastShape(self: *const Registry, type1: ShapeSubType, type2: ShapeSubType) CastShape {
-        return self.cast_shape[@intFromEnum(type1)][@intFromEnum(type2)];
+        return self.cast_shape[@backingInt(type1)][@backingInt(type2)];
     }
 };
 
@@ -128,7 +128,7 @@ pub fn castUnsupported(shape_cast: *const ShapeCast, shape_cast_settings: *const
 /// @param shape_filter allows selectively disabling collisions between pairs of (sub) shapes (Jolt's default `{ }` is `&.{}`).
 pub fn collideShapeVsShape(shape1: *const Shape, shape2: *const Shape, scale1: Vec3, scale2: Vec3, center_of_mass_transform1: Mat44, center_of_mass_transform2: Mat44, sub_shape_id_creator1: SubShapeIDCreator, sub_shape_id_creator2: SubShapeIDCreator, collide_shape_settings: *const CollideShapeSettings, collector: *CollideShapeCollector, shape_filter: *const ShapeFilter) void {
     var track: if (track_narrowphase_stats) TrackNarrowPhaseStat else void = undefined;
-    if (track_narrowphase_stats) track.init(&NarrowPhaseStat.collide_shape[@intFromEnum(shape1.getSubType())][@intFromEnum(shape2.getSubType())]);
+    if (track_narrowphase_stats) track.init(&NarrowPhaseStat.collide_shape[@backingInt(shape1.getSubType())][@backingInt(shape2.getSubType())]);
     defer if (track_narrowphase_stats) track.deinit();
 
     // Only test shape if it passes the shape filter
@@ -149,7 +149,7 @@ pub fn collideShapeVsShape(shape1: *const Shape, shape2: *const Shape, scale1: V
 /// @param collector The collector that receives the results.
 pub fn castShapeVsShapeLocalSpace(shape_cast_local: *const ShapeCast, shape_cast_settings: *const ShapeCastSettings, shape: *const Shape, scale: Vec3, shape_filter: *const ShapeFilter, center_of_mass_transform2: Mat44, sub_shape_id_creator1: SubShapeIDCreator, sub_shape_id_creator2: SubShapeIDCreator, collector: *CastShapeCollector) void {
     var track: if (track_narrowphase_stats) TrackNarrowPhaseStat else void = undefined;
-    if (track_narrowphase_stats) track.init(&NarrowPhaseStat.cast_shape[@intFromEnum(shape_cast_local.shape.getSubType())][@intFromEnum(shape.getSubType())]);
+    if (track_narrowphase_stats) track.init(&NarrowPhaseStat.cast_shape[@backingInt(shape_cast_local.shape.getSubType())][@backingInt(shape.getSubType())]);
     defer if (track_narrowphase_stats) track.deinit();
 
     // Only test shape if it passes the shape filter
@@ -280,8 +280,8 @@ test "CollisionDispatch: Registry init, build order, overrides and the registere
             try expect(empty.getCollideShape(t1, t2) == &collideUnsupported);
             try expect(empty.getCastShape(t1, t2) == &castUnsupported);
         }
-        try expect(empty.shape_functions[@intFromEnum(t1)].construct == null);
-        try expect(empty.shape_functions[@intFromEnum(t1)].color.eql(Color.black));
+        try expect(empty.shape_functions[@backingInt(t1)].construct == null);
+        try expect(empty.shape_functions[@backingInt(t1)].color.eql(Color.black));
     }
 
     // Later registrations override earlier ones
@@ -301,7 +301,7 @@ test "CollisionDispatch: Registry init, build order, overrides and the registere
     const ordered = comptime Registry.build(.{ First, Second });
     try expect(ordered.getCollideShape(.user4, .user5) == &TestShapes.collideBoxVsBox);
     try expect(ordered.getCastShape(.user4, .user5) == &reversedCastShape);
-    try expect(ordered.shape_functions[@intFromEnum(ShapeSubType.user4)].color.eql(Color.blue));
+    try expect(ordered.shape_functions[@backingInt(ShapeSubType.user4)].color.eql(Color.blue));
     const reverse_order = comptime Registry.build(.{ Second, First });
     try expect(reverse_order.getCollideShape(.user4, .user5) == &reversedCollideShape);
 

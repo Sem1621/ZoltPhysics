@@ -286,7 +286,7 @@ const CppWorld = struct {
 
     pub fn constraintSubType(self: CppWorld, index: u32) ?zolt.ConstraintSubType {
         const sub_type = jolt_pr_constraint_sub_type(self.handle, index);
-        return if (sub_type < @typeInfo(zolt.ConstraintSubType).@"enum".fields.len) @enumFromInt(sub_type) else null;
+        return if (sub_type < @typeInfo(zolt.ConstraintSubType).@"enum".field_names.len) @fromBackingInt(@intCast(sub_type)) else null;
     }
 
     fn state(self: CppWorld) []const u8 {

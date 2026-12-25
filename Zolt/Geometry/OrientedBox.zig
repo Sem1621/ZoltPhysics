@@ -9,7 +9,7 @@ const Vec4 = @import("../Math/Vec4.zig").Vec4;
 const AABox = @import("AABox.zig").AABox;
 
 /// Oriented box
-pub const OrientedBox = extern struct {
+pub const OrientedBox = struct {
     /// Transform that positions and rotates the local space axis aligned box into world space
     orientation: Mat44,
     /// Half extents (half the size of the edge) of the local space axis aligned box

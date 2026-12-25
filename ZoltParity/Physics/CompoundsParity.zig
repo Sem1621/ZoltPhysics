@@ -195,7 +195,7 @@ const CompoundDesc = extern struct {
 };
 
 /// The stride of ModifyShapes, must match PosRot in CompoundsReference.cpp
-const PosRot = extern struct {
+const PosRot = struct {
     position: Vec3,
     rotation: Quat,
 
@@ -536,7 +536,7 @@ fn storeTS(ts: *const TransformedShape) TSOutput {
         .position = arrR3(ts.shape_position_com),
         .rotation = arr4(ts.shape_rotation.getXYZW()),
         .scale = arr3(ts.getShapeScale()),
-        .sub_type = if (shape) |s| @intFromEnum(s.getSubType()) else no_reject,
+        .sub_type = if (shape) |s| @backingInt(s.getSubType()) else no_reject,
         .user_data = if (shape) |s| @truncate(s.getUserData()) else 0,
         .body_id = ts.body_id.getIndexAndSequenceNumber(),
         .creator_id = ts.sub_shape_id_creator.getID().getValue(),
@@ -775,18 +775,18 @@ const CompoundsParityFilter = struct {
 
     pub fn shouldCollide(self: *const CompoundsParityFilter, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.calls += 1;
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
-        return @intFromEnum(shape2.getSubType()) != self.reject_sub_type and sub_shape_id_of_shape2.getValue() != self.reject_id;
+        return @backingInt(shape2.getSubType()) != self.reject_sub_type and sub_shape_id_of_shape2.getValue() != self.reject_id;
     }
 
     pub fn shouldCollidePair(self: *const CompoundsParityFilter, shape1: *const Shape, sub_shape_id_of_shape1: SubShapeID, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.calls += 1;
-        self.log.add(@intFromEnum(shape1.getSubType()));
+        self.log.add(@backingInt(shape1.getSubType()));
         self.log.add(sub_shape_id_of_shape1.getValue());
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
-        return @intFromEnum(shape2.getSubType()) != self.reject_sub_type and sub_shape_id_of_shape1.getValue() != self.reject_id and sub_shape_id_of_shape2.getValue() != self.reject_id;
+        return @backingInt(shape2.getSubType()) != self.reject_sub_type and sub_shape_id_of_shape1.getValue() != self.reject_id and sub_shape_id_of_shape2.getValue() != self.reject_id;
     }
 };
 
@@ -846,7 +846,7 @@ fn zoltProperties(allocator: Allocator, shape: *const Shape, input: *const Prope
     o.num_sub_shape_state = @intCast(sub_shapes.items.len);
     if (input.has_leaf != 0) {
         const leaf = shape.getLeafShape(leaf_id);
-        o.leaf_sub_type = if (leaf.shape) |l| @intFromEnum(l.getSubType()) else no_reject;
+        o.leaf_sub_type = if (leaf.shape) |l| @backingInt(l.getSubType()) else no_reject;
         o.leaf_user_data = if (leaf.shape) |l| @truncate(l.getUserData()) else 0;
         o.leaf_remainder = leaf.remainder.getValue();
         const user_data = shape.getSubShapeUserData(leaf_id);
@@ -881,7 +881,7 @@ fn zoltProperties(allocator: Allocator, shape: *const Shape, input: *const Prope
             so.is_valid_scale = @intFromBool(s.isValidScale(scale));
             so.transform_scale = arr3(s.transformScale(scale));
             so.user_data = s.user_data;
-            so.sub_type = @intFromEnum(s.shape.get().?.getSubType());
+            so.sub_type = @backingInt(s.shape.get().?.getSubType());
         }
     }
     return o;
@@ -1223,7 +1223,7 @@ fn zoltBinaryState(allocator: Allocator, shape: *const Shape, o: *BinaryOutput) 
 const special_values = [_]f32{ 0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0, 1.0e-6, -1.0e-6, 3.0, -3.0 };
 
 /// The sub types that the filters reject now and then
-const reject_candidates = [_]u32{ @intFromEnum(zolt.ShapeSubType.sphere), @intFromEnum(zolt.ShapeSubType.box), @intFromEnum(zolt.ShapeSubType.static_compound), @intFromEnum(zolt.ShapeSubType.mutable_compound), @intFromEnum(zolt.ShapeSubType.rotated_translated), @intFromEnum(zolt.ShapeSubType.scaled) };
+const reject_candidates = [_]u32{ @backingInt(zolt.ShapeSubType.sphere), @backingInt(zolt.ShapeSubType.box), @backingInt(zolt.ShapeSubType.static_compound), @backingInt(zolt.ShapeSubType.mutable_compound), @backingInt(zolt.ShapeSubType.rotated_translated), @backingInt(zolt.ShapeSubType.scaled) };
 
 /// Input generator: xorshift32 with helpers for the edge cases
 const Gen = struct {
@@ -1604,7 +1604,7 @@ test "Compounds parity: settings, Jolt's error texts, the single sub shape short
         const zolt_valid: c_int = @intFromBool(result.isValid());
         if (result.isValid()) {
             const shape = result.getPtr().?;
-            zolt_info = .{ @intFromEnum(shape.getSubType()), @truncate(shape.getUserData()), if (shape.getType() == .compound) shape.cast(CompoundShape).getNumSubShapes() else 0, shape.getSubShapeIDBitsRecursive() };
+            zolt_info = .{ @backingInt(shape.getSubType()), @truncate(shape.getUserData()), if (shape.getType() == .compound) shape.cast(CompoundShape).getNumSubShapes() else 0, shape.getSubShapeIDBitsRecursive() };
             num_valid += 1;
             if (shape.getType() != .compound) num_single += 1;
         } else {
@@ -2059,7 +2059,7 @@ test "Compounds parity: Shape::ScaleShape" {
         const zolt_valid: c_int = @intFromBool(result.isValid());
         if (result.isValid()) {
             const scaled = result.getPtr().?;
-            zolt_info = .{ @intFromEnum(scaled.getSubType()), if (scaled.getType() == .compound) scaled.cast(CompoundShape).getNumSubShapes() else 0 };
+            zolt_info = .{ @backingInt(scaled.getSubType()), if (scaled.getType() == .compound) scaled.cast(CompoundShape).getNumSubShapes() else 0 };
             zolt_bounds = boxArr(scaled.getLocalBounds());
             zolt_size = try saveShapeWithChildren(allocator, scaled, zolt_bytes);
             if (scaled.getSubType() == .static_compound) num_compounds += 1;

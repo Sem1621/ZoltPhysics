@@ -2,7 +2,7 @@
 //! Status: complete
 //!
 //! `mEffectiveMass(3, 3)` is `effective_mass.get(3, 3)`; `JPH_IF_DEBUG(mInvI1_R1X = Mat44::sNaN();)` is
-//! `if (builtin.mode == .Debug)`.
+//! `if (builtin.mode == .debug)`.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -98,7 +98,7 @@ pub const PointConstraintPart = struct {
             self.inv_i1_r1x = inv_i1.multiply3x3Mat44(r1x);
             inv_effective_mass = r1x.multiply3x3Mat44(inv_i1).multiply3x3RightTransposed(r1x);
         } else {
-            if (builtin.mode == .Debug) self.inv_i1_r1x = Mat44.nan();
+            if (builtin.mode == .debug) self.inv_i1_r1x = Mat44.nan();
 
             summed_inv_mass = 0.0;
             inv_effective_mass = Mat44.zero();
@@ -113,7 +113,7 @@ pub const PointConstraintPart = struct {
             self.inv_i2_r2x = inv_i2.multiply3x3Mat44(r2x);
             inv_effective_mass = inv_effective_mass.add(r2x.multiply3x3Mat44(inv_i2).multiply3x3RightTransposed(r2x));
         } else {
-            if (builtin.mode == .Debug) self.inv_i2_r2x = Mat44.nan();
+            if (builtin.mode == .debug) self.inv_i2_r2x = Mat44.nan();
         }
 
         inv_effective_mass = inv_effective_mass.add(Mat44.scale(summed_inv_mass));

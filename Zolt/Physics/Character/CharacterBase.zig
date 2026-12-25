@@ -582,7 +582,7 @@ test "CharacterBase: construction, slope check, up vector, supporting volume, gr
     try testing.expectEqual(@as(f32, -0.5), base.getSupportingVolume().getConstant());
 
     // IsSupported for every ground state
-    for ([_]CharacterBase.GroundState{ .on_ground, .on_steep_ground, .not_supported, .in_air, @enumFromInt(17) }, [_]bool{ true, true, false, false, false }) |state, supported| {
+    for ([_]CharacterBase.GroundState{ .on_ground, .on_steep_ground, .not_supported, .in_air, @fromBackingInt(@intCast(17)) }, [_]bool{ true, true, false, false, false }) |state, supported| {
         base.ground_state = state;
         try testing.expectEqual(supported, base.isSupported());
     }
@@ -654,7 +654,7 @@ test "CharacterBase: SaveState / RestoreState round trip, user data and material
     std.mem.writeInt(i32, odd.data.items[0..4], 9, .little);
     odd.rewind();
     try character.base.restoreState(odd.recorder());
-    try testing.expectEqual(@as(i32, 9), @intFromEnum(base.getGroundState()));
+    try testing.expectEqual(@as(i32, 9), @backingInt(base.getGroundState()));
     try testing.expect(!base.isSupported());
 }
 
@@ -664,7 +664,7 @@ test "CharacterBase: toString" {
     try testing.expectEqualStrings("NotSupported", CharacterBase.toString(.not_supported));
     try testing.expectEqualStrings("InAir", CharacterBase.toString(.in_air));
     if (!Core.enable_asserts) // Jolt's debug build asserts, the release build returns "Unknown"
-        try testing.expectEqualStrings("Unknown", CharacterBase.toString(@enumFromInt(4)));
+        try testing.expectEqualStrings("Unknown", CharacterBase.toString(@fromBackingInt(@intCast(4))));
 }
 
 test "CharacterBase: heap characters, references, destructor chain, allocation failure" {

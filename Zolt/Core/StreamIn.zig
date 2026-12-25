@@ -182,7 +182,7 @@ pub const StreamIn = struct {
 /// The type that `read` writes to: `value` must be a single item pointer to a mutable value
 fn DestinationType(comptime P: type) type {
     const info = @typeInfo(P);
-    if (info != .pointer or info.pointer.size != .one or info.pointer.is_const)
+    if (info != .pointer or info.pointer.size != .one or info.pointer.attrs.@"const")
         @compileError("StreamIn.read: expected a pointer to the destination, got " ++ @typeName(P));
     return info.pointer.child;
 }

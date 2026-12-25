@@ -29,7 +29,7 @@ const configuration_string: [:0]const u8 = (if (Core.double_precision) "Double" 
     (if (Core.object_layer_bits == 32) "(32-bit ObjectLayer) " else "(16-bit ObjectLayer) ") ++
     (if (Core.enable_asserts) "(Assertions) " else "") ++
     "(ObjectStream) " ++
-    (if (builtin.mode == .Debug) "(Debug) " else "");
+    (if (builtin.mode == .debug) "(Debug) " else "");
 
 /// Name of the CPU architecture (JPH_CPU_*)
 const cpu_string = switch (builtin.cpu.arch) {
@@ -82,7 +82,7 @@ test "getConfigurationString" {
     try std.testing.expect(std.mem.indexOf(u8, s, "(ObjectStream) ") != null);
     try std.testing.expect((std.mem.indexOf(u8, s, "(Cross Platform Deterministic) (Debug Renderer) ") != null) == Core.debug_renderer);
     try std.testing.expect((std.mem.indexOf(u8, s, "FMADD (Cross Platform Deterministic) ") != null) == Core.use_fmadd);
-    if (builtin.mode == .Debug)
+    if (builtin.mode == .debug)
         try std.testing.expect(std.mem.endsWith(u8, s, "(ObjectStream) (Debug) "));
     if (builtin.cpu.arch == .x86_64)
         try std.testing.expect(std.mem.indexOf(u8, s, "x86 64-bit with instructions: SSE2 ") != null);

@@ -211,7 +211,7 @@ pub const PathConstraintPathHermite = struct {
 
     pub const overrides = .{ .getPathMaxFraction, .getClosestPoint, .getPointOnPath, .saveBinaryState, .restoreBinaryState, .isValid };
 
-    pub const Point = extern struct {
+    pub const Point = struct {
         /// JPH_DECLARE_SERIALIZABLE_NON_VIRTUAL / JPH_IMPLEMENT_SERIALIZABLE_NON_VIRTUAL(PathConstraintPathHermite::Point)
         pub const rtti = RTTI.declare(@This(), .{
             .name = "PathConstraintPathHermite::Point",

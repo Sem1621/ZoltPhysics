@@ -74,6 +74,7 @@ const std = @import("std");
 const zolt = @import("zolt");
 const PhysicsTestContext = @import("../PhysicsTestContext.zig").PhysicsTestContext;
 const Layers = @import("../Layers.zig").Layers;
+const Reflection = zolt.Reflection;
 
 const AABox = zolt.AABox;
 const BoxShapeSettings = zolt.BoxShapeSettings;
@@ -378,7 +379,7 @@ fn boxBitsEqual(a: AABox, b: AABox) bool {
 fn chainTranslationIsFinite(replay: *const Replay, t: Vec3) bool {
     var translation = t;
     if (!isFinite(translation)) return false;
-    for (replay.addends[0..replay.num_addends]) |a| {
+    for (replay.addends[0..replay.head.num_addends]) |a| {
         translation = translation.add(a);
         if (!isFinite(translation)) return false;
     }
@@ -797,7 +798,7 @@ test "CharacterBoundsCache T1: the replayed bounds of characters, with the loop'
                 // 1c (Phase 14): the loops' translation of transform2 without transform2 has its bits, W too
                 const t = c.bounds_cache.translation2(base_offset);
                 try expectSameVec3Bits(transform2.getTranslation(), t);
-                const replayed = c.bounds_cache.m.replay.bounds(t) orelse return error.TestUnexpectedResult;
+                const replayed = c.bounds_cache.replayPtr().bounds(t) orelse return error.TestUnexpectedResult;
                 try expectEqualReals(replayed, jolt);
                 counts.compared += 1;
             }
@@ -1094,7 +1095,7 @@ test "CharacterBoundsCache T3: the hits of the Simple equal Jolt's loop on rando
                 }
                 num_cast_hits += try expectCastEqualsOracle(&crowd, c, Vec3.zero(), 0, std.math.maxInt(u32));
             }
-            inline for (std.meta.fields(Stats)) |f| @field(total, f.name) += @field(crowd.stats, f.name);
+            inline for (Reflection.structFields(Stats)) |f| @field(total, f.name) += @field(crowd.stats, f.name);
         }
     }
     try expect(num_collide_hits > 500);
@@ -1213,7 +1214,7 @@ test "CharacterBoundsCache T3: a base offset whose W differs from its Z gives Jo
             const before = crowd.stats;
             num_hits += try expectCollideEqualsOracle(&crowd, c, 0.1, z_base_offset, std.math.maxInt(u32));
             num_hits += try expectCastEqualsOracleAt(&crowd, c, direction, 0.02, std.math.maxInt(u32), z_base_offset);
-            inline for (std.meta.fields(Stats)) |f| @field(stats_z, f.name) = @field(crowd.stats, f.name) - @field(before, f.name);
+            inline for (Reflection.structFields(Stats)) |f| @field(stats_z, f.name) = @field(crowd.stats, f.name) - @field(before, f.name);
             try expectEqual(@as(u64, 0), stats_z.non_finite);
             try expectEqual(@as(u64, 0), stats_z.stale);
             try expect(stats_z.rejected + stats_z.accepted == 2 * (crowd.characters.items.len - 1));
@@ -1720,8 +1721,8 @@ fn rejectedPairLines(num_values: usize, num_addends: usize) u32 {
         .{ cache + @offsetOf(Layout, "state"), @sizeOf(CharacterBoundsCache.State) },
         .{ cache + @offsetOf(Layout, "translation"), @sizeOf(RVec3) },
         // The replay
-        .{ replay + @offsetOf(Replay, "tail"), 1 },
-        .{ replay + @offsetOf(Replay, "num_addends"), 1 },
+        .{ replay + @offsetOf(Replay, "head") + @offsetOf(Replay.Head, "tail"), 1 },
+        .{ replay + @offsetOf(Replay, "head") + @offsetOf(Replay.Head, "num_addends"), 1 },
         .{ replay + @offsetOf(Replay, "v"), num_values * @sizeOf(Vec3) },
         .{ replay + @offsetOf(Replay, "addends"), num_addends * @sizeOf(Vec3) },
     };

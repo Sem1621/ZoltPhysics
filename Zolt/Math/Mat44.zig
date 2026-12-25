@@ -11,7 +11,7 @@ const Vec4 = @import("Vec4.zig").Vec4;
 const Quat = @import("Quat.zig").Quat;
 
 /// Holds a 4x4 matrix of floats, but supports also operations on the 3x3 upper left part of the matrix.
-pub const Mat44 = extern struct {
+pub const Mat44 = struct {
     /// Underlying column type
     pub const Type = Vec4.Type;
 

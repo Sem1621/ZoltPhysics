@@ -69,6 +69,7 @@
 //! | `checkPrefix` field mismatch                    | `Derived.field does not match the base field Base.field`       |
 
 const std = @import("std");
+const Reflection = @import("Reflection.zig");
 
 /// The parent class of `T` (the type of its field `base`)
 pub fn Parent(comptime T: type) type {
@@ -94,7 +95,7 @@ pub fn OptionalVirtual(comptime enabled: bool, comptime FnPtr: type) type {
 
 /// Pointer to `To` with the constness of the pointer type `P`
 pub fn PtrLike(comptime P: type, comptime To: type) type {
-    return if (@typeInfo(P).pointer.is_const) *const To else *To;
+    return if (@typeInfo(P).pointer.attrs.@"const") *const To else *To;
 }
 
 /// Derived to base pointer conversion (implicit in C++), any number of levels, keeps constness
@@ -124,8 +125,8 @@ pub fn downcast(comptime To: type, ptr: anytype) PtrLike(@TypeOf(ptr), To) {
 /// CollideShapeSettings : CollideSettingsBase, ...): compile error unless the first fields of `Derived` have the
 /// names and types of the fields of `Base`, in the same order.
 pub fn checkPrefix(comptime Base: type, comptime Derived: type) void {
-    const base_fields = @typeInfo(Base).@"struct".fields;
-    const derived_fields = @typeInfo(Derived).@"struct".fields;
+    const base_fields = Reflection.structFields(Base);
+    const derived_fields = Reflection.structFields(Derived);
     if (derived_fields.len < base_fields.len) @compileError(@typeName(Derived) ++ " must start with the fields of " ++ @typeName(Base));
     for (base_fields, derived_fields[0..base_fields.len]) |b, d| {
         if (!std.mem.eql(u8, b.name, d.name) or b.type != d.type)
@@ -154,7 +155,7 @@ pub fn vtablePtr(comptime VTable: type, comptime T: type) *const VTable {
 
 fn makeTable(comptime VTable: type, comptime T: type) VTable {
     var vt: VTable = undefined;
-    for (@typeInfo(VTable).@"struct".fields) |field| {
+    for (Reflection.structFields(VTable)) |field| {
         if (isBaseTable(field)) {
             @field(vt, field.name) = makeTable(field.type, T);
         } else if (field.type == void) {
@@ -175,7 +176,7 @@ fn makeTable(comptime VTable: type, comptime T: type) VTable {
     return vt;
 }
 
-fn isBaseTable(comptime field: std.builtin.Type.StructField) bool {
+fn isBaseTable(comptime field: Reflection.StructField) bool {
     return std.mem.eql(u8, field.name, "base") and @typeInfo(field.type) == .@"struct";
 }
 
@@ -185,20 +186,20 @@ fn FnInfo(comptime FnPtr: type) std.builtin.Type.Fn {
 
 /// The class that introduces a virtual function: the type that its first parameter points to
 fn Introducer(comptime FnPtr: type) type {
-    return @typeInfo(FnInfo(FnPtr).params[0].type.?).pointer.child;
+    return @typeInfo(FnInfo(FnPtr).param_types[0].?).pointer.child;
 }
 
 fn isGenerated(comptime name: []const u8) bool {
     return std.mem.eql(u8, name, "deinit") or std.mem.eql(u8, name, "destroy");
 }
 
-fn isFunctionEntry(comptime field: std.builtin.Type.StructField) bool {
+fn isFunctionEntry(comptime field: Reflection.StructField) bool {
     return @typeInfo(field.type) == .pointer and @typeInfo(@typeInfo(field.type).pointer.child) == .@"fn" and !isGenerated(field.name);
 }
 
 /// True if `name` is a virtual function of `VTable` (including the vtables of the parent classes)
 fn isVirtual(comptime VTable: type, comptime name: []const u8) bool {
-    for (@typeInfo(VTable).@"struct".fields) |field| {
+    for (Reflection.structFields(VTable)) |field| {
         if (isBaseTable(field)) {
             if (isVirtual(field.type, name)) return true;
         } else if (std.mem.eql(u8, field.name, name) and (isFunctionEntry(field) or field.type == void)) {
@@ -213,7 +214,7 @@ fn isVirtual(comptime VTable: type, comptime name: []const u8) bool {
 fn introduces(comptime L: type, comptime name: []const u8) bool {
     if (!@hasDecl(L, "VTable")) return false;
     if (@TypeOf(L.VTable) != type or @typeInfo(L.VTable) != .@"struct") return false;
-    for (@typeInfo(L.VTable).@"struct".fields) |field| {
+    for (Reflection.structFields(L.VTable)) |field| {
         if (!isBaseTable(field) and std.mem.eql(u8, field.name, name)) return true;
     }
     return false;
@@ -252,7 +253,7 @@ fn checkClasses(comptime VTable: type, comptime T: type) void {
 /// A top-level declaration of `L` with the name of a virtual function must be a listed override (concrete class) or
 /// the dispatcher of a virtual function that `L` introduces
 fn checkTopLevel(comptime Full: type, comptime VTable: type, comptime L: type) void {
-    for (@typeInfo(VTable).@"struct".fields) |field| {
+    for (Reflection.structFields(VTable)) |field| {
         if (isBaseTable(field)) {
             checkTopLevel(Full, field.type, L);
         } else if ((isFunctionEntry(field) or field.type == void) and @hasDecl(L, field.name) and !introduces(L, field.name)) {
@@ -298,17 +299,17 @@ fn checkSignature(comptime FnPtr: type, comptime L: type, comptime where: []cons
     if (@typeInfo(Impl) != .@"fn") @compileError(where ++ " is not a function");
     const expected = FnInfo(FnPtr);
     const actual = @typeInfo(Impl).@"fn";
-    if (actual.params.len != expected.params.len)
-        @compileError(std.fmt.comptimePrint("{s} has {d} parameters, the virtual function has {d}", .{ where, actual.params.len, expected.params.len }));
-    const self_type = actual.params[0].type orelse @compileError(where ++ ": self cannot be anytype");
-    const virtual_is_const = @typeInfo(expected.params[0].type.?).pointer.is_const;
+    if (actual.param_types.len != expected.param_types.len)
+        @compileError(std.fmt.comptimePrint("{s} has {d} parameters, the virtual function has {d}", .{ where, actual.param_types.len, expected.param_types.len }));
+    const self_type = actual.param_types[0] orelse @compileError(where ++ ": self cannot be anytype");
+    const virtual_is_const = @typeInfo(expected.param_types[0].?).pointer.attrs.@"const";
     if (self_type != *const L and self_type != *L)
         @compileError(where ++ ": the first parameter must be *const " ++ @typeName(L) ++ " or *" ++ @typeName(L) ++ ", found " ++ @typeName(self_type));
     if (virtual_is_const and self_type == *L)
         @compileError(where ++ ": the virtual function is const, the first parameter must be *const " ++ @typeName(L));
-    for (expected.params[1..], actual.params[1..], 1..) |e, a, i| {
-        if (a.type == null or e.type.? != a.type.?)
-            @compileError(std.fmt.comptimePrint("{s}: parameter {d} must have type {s}", .{ where, i, @typeName(e.type.?) }));
+    for (expected.param_types[1..], actual.param_types[1..], 1..) |e, a, i| {
+        if (a == null or e.? != a.?)
+            @compileError(std.fmt.comptimePrint("{s}: parameter {d} must have type {s}", .{ where, i, @typeName(e.?) }));
     }
     if (actual.return_type == null or actual.return_type.? != expected.return_type.?)
         @compileError(where ++ " must return " ++ @typeName(expected.return_type.?));
@@ -341,9 +342,9 @@ fn Thunk(comptime L: type, comptime method: anytype) type {
     const FnPtr = @FieldType(IntroducerOf(L, name).VTable, name);
     const func = if (@hasDecl(L, "overrides")) @field(L, name) else @field(L.impl, name);
     const info = FnInfo(FnPtr);
-    const P = info.params;
+    const P = info.param_types;
     const R = info.return_type.?;
-    const S = P[0].type.?;
+    const S = P[0].?;
     return struct {
         /// The vtable entry: the thunk with the number of parameters of the virtual function
         pub const call: FnPtr = switch (P.len) {
@@ -366,7 +367,7 @@ fn Thunk(comptime L: type, comptime method: anytype) type {
             return downcast(L, s);
         }
         fn t(comptime i: usize) type {
-            return P[i].type.?;
+            return P[i].?;
         }
         fn call1(s: S) R {
             return func(self(s));

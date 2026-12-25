@@ -207,8 +207,8 @@ pub const sub_shape_type_names = [_][]const u8{ "Sphere", "Box", "Triangle", "Ca
 
 comptime {
     std.debug.assert(sub_shape_type_names.len == num_sub_shape_types);
-    std.debug.assert(@typeInfo(ShapeSubType).@"enum".fields.len == num_sub_shape_types);
-    for (all_sub_shape_types, 0..) |s, i| std.debug.assert(@intFromEnum(s) == i);
+    std.debug.assert(@typeInfo(ShapeSubType).@"enum".field_names.len == num_sub_shape_types);
+    for (all_sub_shape_types, 0..) |s, i| std.debug.assert(@backingInt(s) == i);
 }
 
 /// Result<Ref<Shape>> (ShapeSettings::ShapeResult and Shape::ShapeResult)
@@ -350,7 +350,7 @@ pub const ShapeFunctions = struct {
     /// Get an entry in the registry for a particular sub type (ShapeFunctions::sRegistry is part of the comptime
     /// registry, see RegisterTypes.zig; registration code writes through `Registry.shapeFunctions`)
     pub fn get(sub_type: ShapeSubType) *const ShapeFunctions {
-        return &RegisterTypes.registry.shape_functions[@intFromEnum(sub_type)];
+        return &RegisterTypes.registry.shape_functions[@backingInt(sub_type)];
     }
 
     /// `[]() -> Shape * { return new T; }`: the `construct` function of shape class `T` (uses `T.initDefault(allocator)`)
@@ -1312,15 +1312,15 @@ fn restoreFromBuffer(allocator: Allocator, bytes: []const u8) Allocator.Error!Sh
 
 test "Shape: sub shape types, sets and names" {
     try testing.expectEqual(@as(u32, 34), num_sub_shape_types);
-    try testing.expectEqualStrings("Sphere", sub_shape_type_names[@intFromEnum(ShapeSubType.sphere)]);
-    try testing.expectEqualStrings("UserConvex8", sub_shape_type_names[@intFromEnum(ShapeSubType.user_convex8)]);
-    try testing.expectEqualStrings("Empty", sub_shape_type_names[@intFromEnum(ShapeSubType.empty)]);
+    try testing.expectEqualStrings("Sphere", sub_shape_type_names[@backingInt(ShapeSubType.sphere)]);
+    try testing.expectEqualStrings("UserConvex8", sub_shape_type_names[@backingInt(ShapeSubType.user_convex8)]);
+    try testing.expectEqualStrings("Empty", sub_shape_type_names[@backingInt(ShapeSubType.empty)]);
     try testing.expectEqual(@as(usize, 16), convex_sub_shape_types.len);
     try testing.expectEqual(ShapeSubType.tapered_cylinder, convex_sub_shape_types[7]);
     try testing.expectEqualSlices(ShapeSubType, &.{ .static_compound, .mutable_compound }, &compound_sub_shape_types);
     try testing.expectEqualSlices(ShapeSubType, &.{ .rotated_translated, .scaled, .offset_center_of_mass }, &decorator_sub_shape_types);
-    try testing.expectEqual(@as(u8, 11), @intFromEnum(ShapeType.empty));
-    try testing.expectEqual(@as(u8, 33), @intFromEnum(ShapeSubType.empty));
+    try testing.expectEqual(@as(u8, 11), @backingInt(ShapeType.empty));
+    try testing.expectEqual(@as(u8, 33), @backingInt(ShapeSubType.empty));
 }
 
 test "Shape: virtual dispatch and the default implementations (box)" {
@@ -1668,7 +1668,7 @@ test "Shape: binary state, restoreFromBinaryState and Jolt's error texts" {
         defer result.deinit();
         try testing.expectEqualStrings("Failed to restore shape", result.getError());
     }
-    for ([_][]const u8{ &.{}, &.{200}, &.{@intFromEnum(ShapeSubType.soft_body)} }) |bytes| { // SoftBodyShape has no constructor (Jolt: mConstruct = nullptr)
+    for ([_][]const u8{ &.{}, &.{200}, &.{@backingInt(ShapeSubType.soft_body)} }) |bytes| { // SoftBodyShape has no constructor (Jolt: mConstruct = nullptr)
         var result = try restoreFromBuffer(allocator, bytes);
         defer result.deinit();
         try testing.expectEqualStrings("Failed to read type id", result.getError());

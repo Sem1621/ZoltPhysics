@@ -9,7 +9,7 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}"
 
-# Install Zig 0.16.0 (idempotent: exits early when the right version is already on PATH)
+# Install Zig 0.17.1 (idempotent: exits early when the right version is already on PATH)
 bash tools/install_zig.sh
 
 # Warm the Zig cache (std, compiler_rt, the library) so the first `zig build test` is fast.

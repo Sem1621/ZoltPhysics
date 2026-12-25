@@ -108,7 +108,7 @@ pub const float2 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: float2, index: u32) f32 {
-        const components: [2]f32 = @bitCast(self);
+        const components: [2]f32 = @as(*const [2]f32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -208,7 +208,7 @@ pub const float3 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: float3, index: u32) f32 {
-        const components: [3]f32 = @bitCast(self);
+        const components: [3]f32 = @as(*const [3]f32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -333,7 +333,7 @@ pub const float4 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: float4, index: u32) f32 {
-        const components: [4]f32 = @bitCast(self);
+        const components: [4]f32 = @as(*const [4]f32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -456,7 +456,7 @@ pub const uint3 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: uint3, index: u32) u32 {
-        const components: [3]u32 = @bitCast(self);
+        const components: [3]u32 = @as(*const [3]u32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -564,7 +564,7 @@ pub const uint4 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: uint4, index: u32) u32 {
-        const components: [4]u32 = @bitCast(self);
+        const components: [4]u32 = @as(*const [4]u32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -683,7 +683,7 @@ pub const int3 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: int3, index: u32) i32 {
-        const components: [3]i32 = @bitCast(self);
+        const components: [3]i32 = @as(*const [3]i32, @ptrCast(&self)).*;
         return components[index];
     }
 
@@ -801,7 +801,7 @@ pub const int4 = extern struct {
 
     /// operator [] (uint inIndex) const
     pub fn getComponent(self: int4, index: u32) i32 {
-        const components: [4]i32 = @bitCast(self);
+        const components: [4]i32 = @as(*const [4]i32, @ptrCast(&self)).*;
         return components[index];
     }
 

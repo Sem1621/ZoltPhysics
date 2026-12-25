@@ -108,7 +108,7 @@ pub const SixDOFConstraintSettings = struct {
         /// EAxis::Num
         pub const num = 6;
         /// EAxis::NumTranslation = TranslationZ + 1
-        pub const num_translation = @intFromEnum(Axis.translation_z) + 1;
+        pub const num_translation = @backingInt(Axis.translation_z) + 1;
     };
 
     base: TwoBodyConstraintSettings,
@@ -224,28 +224,28 @@ pub const SixDOFConstraintSettings = struct {
 
     /// Make axis free (unconstrained)
     pub fn makeFreeAxis(self: *SixDOFConstraintSettings, axis: Axis) void {
-        self.limit_min[@intFromEnum(axis)] = -math.flt_max;
-        self.limit_max[@intFromEnum(axis)] = math.flt_max;
+        self.limit_min[@backingInt(axis)] = -math.flt_max;
+        self.limit_max[@backingInt(axis)] = math.flt_max;
     }
 
     pub fn isFreeAxis(self: *const SixDOFConstraintSettings, axis: Axis) bool {
-        return self.limit_min[@intFromEnum(axis)] == -math.flt_max and self.limit_max[@intFromEnum(axis)] == math.flt_max;
+        return self.limit_min[@backingInt(axis)] == -math.flt_max and self.limit_max[@backingInt(axis)] == math.flt_max;
     }
 
     /// Make axis fixed (fixed at value 0)
     pub fn makeFixedAxis(self: *SixDOFConstraintSettings, axis: Axis) void {
-        self.limit_min[@intFromEnum(axis)] = math.flt_max;
-        self.limit_max[@intFromEnum(axis)] = -math.flt_max;
+        self.limit_min[@backingInt(axis)] = math.flt_max;
+        self.limit_max[@backingInt(axis)] = -math.flt_max;
     }
 
     pub fn isFixedAxis(self: *const SixDOFConstraintSettings, axis: Axis) bool {
-        return self.limit_min[@intFromEnum(axis)] >= self.limit_max[@intFromEnum(axis)];
+        return self.limit_min[@backingInt(axis)] >= self.limit_max[@backingInt(axis)];
     }
 
     /// Set a valid range for the constraint (if inMax < inMin, the axis will become fixed)
     pub fn setLimitedAxis(self: *SixDOFConstraintSettings, axis: Axis, min: f32, max: f32) void {
-        self.limit_min[@intFromEnum(axis)] = min;
-        self.limit_max[@intFromEnum(axis)] = max;
+        self.limit_min[@backingInt(axis)] = min;
+        self.limit_max[@backingInt(axis)] = max;
     }
 
     // See: ConstraintSettings::RestoreBinaryState
@@ -418,7 +418,7 @@ pub const SixDOFConstraint = struct {
     // Sanitize the translation limits
     fn updateTranslationLimits(self: *SixDOFConstraint) void {
         // Set to zero if the limits are inversed
-        for (@intFromEnum(Axis.translation_x)..@intFromEnum(Axis.translation_z) + 1) |i| {
+        for (@backingInt(Axis.translation_x)..@backingInt(Axis.translation_z) + 1) |i| {
             if (self.limit_min[i] > self.limit_max[i]) {
                 self.limit_max[i] = 0.0;
                 self.limit_min[i] = 0.0;
@@ -428,8 +428,8 @@ pub const SixDOFConstraint = struct {
 
     // Propagate the rotation limits to the constraint part
     fn updateRotationLimits(self: *SixDOFConstraint) void {
-        const rotation_y = @intFromEnum(Axis.rotation_y);
-        const rotation_z = @intFromEnum(Axis.rotation_z);
+        const rotation_y = @backingInt(Axis.rotation_y);
+        const rotation_z = @backingInt(Axis.rotation_z);
 
         if (self.swing_twist_constraint_part.getSwingType() == .cone) {
             // Cone swing upper limit needs to be positive
@@ -441,7 +441,7 @@ pub const SixDOFConstraint = struct {
             self.limit_min[rotation_z] = -self.limit_max[rotation_z];
         }
 
-        for (@intFromEnum(Axis.rotation_x)..@intFromEnum(Axis.rotation_z) + 1) |i| {
+        for (@backingInt(Axis.rotation_x)..@backingInt(Axis.rotation_z) + 1) |i| {
             // Clamp to [-PI, PI] range
             self.limit_min[i] = math.clamp(self.limit_min[i], -math.pi, math.pi);
             self.limit_max[i] = math.clamp(self.limit_max[i], -math.pi, math.pi);
@@ -454,7 +454,7 @@ pub const SixDOFConstraint = struct {
         }
 
         // Pass limits on to constraint part
-        const rotation_x = @intFromEnum(Axis.rotation_x);
+        const rotation_x = @backingInt(Axis.rotation_x);
         self.swing_twist_constraint_part.setLimits(self.limit_min[rotation_x], self.limit_max[rotation_x], self.limit_min[rotation_y], self.limit_max[rotation_y], self.limit_min[rotation_z], self.limit_max[rotation_z]);
     }
 
@@ -467,7 +467,7 @@ pub const SixDOFConstraint = struct {
         self.free_axis = 0;
         self.fixed_axis = 0;
         for (0..Axis.num) |a| {
-            const limit: f32 = if (a >= @intFromEnum(Axis.rotation_x)) math.pi else math.flt_max;
+            const limit: f32 = if (a >= @backingInt(Axis.rotation_x)) math.pi else math.flt_max;
 
             if (self.limit_min[a] >= self.limit_max[a])
                 self.fixed_axis |= @as(u8, 1) << @intCast(a)
@@ -505,12 +505,12 @@ pub const SixDOFConstraint = struct {
 
     /// Update the translation limits for this constraint
     pub fn setTranslationLimits(self: *SixDOFConstraint, limit_min: Vec3, limit_max: Vec3) void {
-        self.limit_min[@intFromEnum(Axis.translation_x)] = limit_min.getX();
-        self.limit_min[@intFromEnum(Axis.translation_y)] = limit_min.getY();
-        self.limit_min[@intFromEnum(Axis.translation_z)] = limit_min.getZ();
-        self.limit_max[@intFromEnum(Axis.translation_x)] = limit_max.getX();
-        self.limit_max[@intFromEnum(Axis.translation_y)] = limit_max.getY();
-        self.limit_max[@intFromEnum(Axis.translation_z)] = limit_max.getZ();
+        self.limit_min[@backingInt(Axis.translation_x)] = limit_min.getX();
+        self.limit_min[@backingInt(Axis.translation_y)] = limit_min.getY();
+        self.limit_min[@backingInt(Axis.translation_z)] = limit_min.getZ();
+        self.limit_max[@backingInt(Axis.translation_x)] = limit_max.getX();
+        self.limit_max[@backingInt(Axis.translation_y)] = limit_max.getY();
+        self.limit_max[@backingInt(Axis.translation_z)] = limit_max.getZ();
 
         self.updateTranslationLimits();
         self.updateFixedFreeAxis();
@@ -518,12 +518,12 @@ pub const SixDOFConstraint = struct {
 
     /// Update the rotational limits for this constraint
     pub fn setRotationLimits(self: *SixDOFConstraint, limit_min: Vec3, limit_max: Vec3) void {
-        self.limit_min[@intFromEnum(Axis.rotation_x)] = limit_min.getX();
-        self.limit_min[@intFromEnum(Axis.rotation_y)] = limit_min.getY();
-        self.limit_min[@intFromEnum(Axis.rotation_z)] = limit_min.getZ();
-        self.limit_max[@intFromEnum(Axis.rotation_x)] = limit_max.getX();
-        self.limit_max[@intFromEnum(Axis.rotation_y)] = limit_max.getY();
-        self.limit_max[@intFromEnum(Axis.rotation_z)] = limit_max.getZ();
+        self.limit_min[@backingInt(Axis.rotation_x)] = limit_min.getX();
+        self.limit_min[@backingInt(Axis.rotation_y)] = limit_min.getY();
+        self.limit_min[@backingInt(Axis.rotation_z)] = limit_min.getZ();
+        self.limit_max[@backingInt(Axis.rotation_x)] = limit_max.getX();
+        self.limit_max[@backingInt(Axis.rotation_y)] = limit_max.getY();
+        self.limit_max[@backingInt(Axis.rotation_z)] = limit_max.getZ();
 
         self.updateRotationLimits();
         self.updateFixedFreeAxis();
@@ -531,66 +531,66 @@ pub const SixDOFConstraint = struct {
 
     /// Get constraint Limits
     pub fn getLimitsMin(self: *const SixDOFConstraint, axis: Axis) f32 {
-        return self.limit_min[@intFromEnum(axis)];
+        return self.limit_min[@backingInt(axis)];
     }
 
     pub fn getLimitsMax(self: *const SixDOFConstraint, axis: Axis) f32 {
-        return self.limit_max[@intFromEnum(axis)];
+        return self.limit_max[@backingInt(axis)];
     }
 
     pub fn getTranslationLimitsMin(self: *const SixDOFConstraint) Vec3 {
-        const i = @intFromEnum(Axis.translation_x);
+        const i = @backingInt(Axis.translation_x);
         return Vec3.init(self.limit_min[i], self.limit_min[i + 1], self.limit_min[i + 2]);
     }
 
     pub fn getTranslationLimitsMax(self: *const SixDOFConstraint) Vec3 {
-        const i = @intFromEnum(Axis.translation_x);
+        const i = @backingInt(Axis.translation_x);
         return Vec3.init(self.limit_max[i], self.limit_max[i + 1], self.limit_max[i + 2]);
     }
 
     pub fn getRotationLimitsMin(self: *const SixDOFConstraint) Vec3 {
-        const i = @intFromEnum(Axis.rotation_x);
+        const i = @backingInt(Axis.rotation_x);
         return Vec3.init(self.limit_min[i], self.limit_min[i + 1], self.limit_min[i + 2]);
     }
 
     pub fn getRotationLimitsMax(self: *const SixDOFConstraint) Vec3 {
-        const i = @intFromEnum(Axis.rotation_x);
+        const i = @backingInt(Axis.rotation_x);
         return Vec3.init(self.limit_max[i], self.limit_max[i + 1], self.limit_max[i + 2]);
     }
 
     /// Check which axis are fixed/free
     pub inline fn isFixedAxis(self: *const SixDOFConstraint, axis: Axis) bool {
-        return (self.fixed_axis & (@as(u8, 1) << @intFromEnum(axis))) != 0;
+        return (self.fixed_axis & (@as(u8, 1) << @backingInt(axis))) != 0;
     }
 
     pub inline fn isFreeAxis(self: *const SixDOFConstraint, axis: Axis) bool {
-        return (self.free_axis & (@as(u8, 1) << @intFromEnum(axis))) != 0;
+        return (self.free_axis & (@as(u8, 1) << @backingInt(axis))) != 0;
     }
 
     /// Update the limits spring settings
     pub fn getLimitsSpringSettings(self: *const SixDOFConstraint, axis: Axis) *const SpringSettings {
-        std.debug.assert(@intFromEnum(axis) < Axis.num_translation);
-        return &self.limits_spring_settings[@intFromEnum(axis)];
+        std.debug.assert(@backingInt(axis) < Axis.num_translation);
+        return &self.limits_spring_settings[@backingInt(axis)];
     }
 
     pub fn setLimitsSpringSettings(self: *SixDOFConstraint, axis: Axis, limits_spring_settings: SpringSettings) void {
-        std.debug.assert(@intFromEnum(axis) < Axis.num_translation);
-        self.limits_spring_settings[@intFromEnum(axis)] = limits_spring_settings;
+        std.debug.assert(@backingInt(axis) < Axis.num_translation);
+        self.limits_spring_settings[@backingInt(axis)] = limits_spring_settings;
         self.cacheHasSpringLimits();
     }
 
     /// Set the max friction for each axis
     pub fn setMaxFriction(self: *SixDOFConstraint, axis: Axis, friction: f32) void {
-        self.max_friction[@intFromEnum(axis)] = friction;
+        self.max_friction[@backingInt(axis)] = friction;
 
-        if (@intFromEnum(axis) >= @intFromEnum(Axis.translation_x) and @intFromEnum(axis) <= @intFromEnum(Axis.translation_z))
+        if (@backingInt(axis) >= @backingInt(Axis.translation_x) and @backingInt(axis) <= @backingInt(Axis.translation_z))
             self.cacheTranslationMotorActive()
         else
             self.cacheRotationMotorActive();
     }
 
     pub fn getMaxFriction(self: *const SixDOFConstraint, axis: Axis) f32 {
-        return self.max_friction[@intFromEnum(axis)];
+        return self.max_friction[@backingInt(axis)];
     }
 
     /// Calculate properties needed for the position constraint (GetPositionConstraintProperties' out parameters)
@@ -625,9 +625,9 @@ pub const SixDOFConstraint = struct {
 
     // Cache the state of mTranslationMotorActive
     fn cacheTranslationMotorActive(self: *SixDOFConstraint) void {
-        self.translation_motor_active = self.motor_state[@intFromEnum(Axis.translation_x)] != .off or
-            self.motor_state[@intFromEnum(Axis.translation_y)] != .off or
-            self.motor_state[@intFromEnum(Axis.translation_z)] != .off or
+        self.translation_motor_active = self.motor_state[@backingInt(Axis.translation_x)] != .off or
+            self.motor_state[@backingInt(Axis.translation_y)] != .off or
+            self.motor_state[@backingInt(Axis.translation_z)] != .off or
             self.hasFriction(.translation_x) or
             self.hasFriction(.translation_y) or
             self.hasFriction(.translation_z);
@@ -635,9 +635,9 @@ pub const SixDOFConstraint = struct {
 
     // Cache the state of mRotationMotorActive
     fn cacheRotationMotorActive(self: *SixDOFConstraint) void {
-        self.rotation_motor_active = self.motor_state[@intFromEnum(Axis.rotation_x)] != .off or
-            self.motor_state[@intFromEnum(Axis.rotation_y)] != .off or
-            self.motor_state[@intFromEnum(Axis.rotation_z)] != .off or
+        self.rotation_motor_active = self.motor_state[@backingInt(Axis.rotation_x)] != .off or
+            self.motor_state[@backingInt(Axis.rotation_y)] != .off or
+            self.motor_state[@backingInt(Axis.rotation_z)] != .off or
             self.hasFriction(.rotation_x) or
             self.hasFriction(.rotation_y) or
             self.hasFriction(.rotation_z);
@@ -647,16 +647,16 @@ pub const SixDOFConstraint = struct {
     fn cacheRotationPositionMotorActive(self: *SixDOFConstraint) void {
         self.rotation_position_motor_active = 0;
         for (0..3) |i| {
-            if (isPositionMotor(self.motor_state[@intFromEnum(Axis.rotation_x) + i]))
+            if (isPositionMotor(self.motor_state[@backingInt(Axis.rotation_x) + i]))
                 self.rotation_position_motor_active |= @as(u8, 1) << @intCast(i);
         }
     }
 
     /// Cache the state of mHasSpringLimits
     fn cacheHasSpringLimits(self: *SixDOFConstraint) void {
-        self.has_spring_limits = self.limits_spring_settings[@intFromEnum(Axis.translation_x)].frequency > 0.0 or
-            self.limits_spring_settings[@intFromEnum(Axis.translation_y)].frequency > 0.0 or
-            self.limits_spring_settings[@intFromEnum(Axis.translation_z)].frequency > 0.0;
+        self.has_spring_limits = self.limits_spring_settings[@backingInt(Axis.translation_x)].frequency > 0.0 or
+            self.limits_spring_settings[@backingInt(Axis.translation_y)].frequency > 0.0 or
+            self.limits_spring_settings[@backingInt(Axis.translation_z)].frequency > 0.0;
     }
 
     // Constraint settings helper functions
@@ -677,37 +677,37 @@ pub const SixDOFConstraint = struct {
     }
 
     inline fn hasFriction(self: *const SixDOFConstraint, axis: Axis) bool {
-        return !self.isFixedAxis(axis) and self.max_friction[@intFromEnum(axis)] > 0.0;
+        return !self.isFixedAxis(axis) and self.max_friction[@backingInt(axis)] > 0.0;
     }
 
     /// Motor settings
     pub fn getMotorSettingsMut(self: *SixDOFConstraint, axis: Axis) *MotorSettings {
-        return &self.motor_settings[@intFromEnum(axis)];
+        return &self.motor_settings[@backingInt(axis)];
     }
 
     pub fn getMotorSettings(self: *const SixDOFConstraint, axis: Axis) *const MotorSettings {
-        return &self.motor_settings[@intFromEnum(axis)];
+        return &self.motor_settings[@backingInt(axis)];
     }
 
     /// Motor controls.
     /// Translation motors work in constraint space of body 1.
     /// Rotation motors work in constraint space of body 2 (!).
     pub fn setMotorState(self: *SixDOFConstraint, axis: Axis, state: MotorState) void {
-        const a = @intFromEnum(axis);
+        const a = @backingInt(axis);
         if (Core.enable_asserts) std.debug.assert(state == .off or self.motor_settings[a].isValid());
 
         if (self.motor_state[a] != state) {
             self.motor_state[a] = state;
 
             // Ensure that warm starting next frame doesn't apply any impulses (motor parts are repurposed for different modes)
-            if (a >= @intFromEnum(Axis.translation_x) and a <= @intFromEnum(Axis.translation_z)) {
-                self.motor_translation_constraint_part[a - @intFromEnum(Axis.translation_x)].deactivate();
+            if (a >= @backingInt(Axis.translation_x) and a <= @backingInt(Axis.translation_z)) {
+                self.motor_translation_constraint_part[a - @backingInt(Axis.translation_x)].deactivate();
 
                 self.cacheTranslationMotorActive();
             } else {
-                std.debug.assert(a >= @intFromEnum(Axis.rotation_x) and a <= @intFromEnum(Axis.rotation_z));
+                std.debug.assert(a >= @backingInt(Axis.rotation_x) and a <= @backingInt(Axis.rotation_z));
 
-                self.motor_rotation_constraint_part[a - @intFromEnum(Axis.rotation_x)].deactivate();
+                self.motor_rotation_constraint_part[a - @backingInt(Axis.rotation_x)].deactivate();
 
                 self.cacheRotationMotorActive();
                 self.cacheRotationPositionMotorActive();
@@ -716,7 +716,7 @@ pub const SixDOFConstraint = struct {
     }
 
     pub fn getMotorState(self: *const SixDOFConstraint, axis: Axis) MotorState {
-        return self.motor_state[@intFromEnum(axis)];
+        return self.motor_state[@backingInt(axis)];
     }
 
     /// Set the target velocity in body 1 constraint space
@@ -798,7 +798,7 @@ pub const SixDOFConstraint = struct {
 
             // Setup axis constraint parts
             for (0..3) |i| {
-                const axis: Axis = @enumFromInt(@intFromEnum(Axis.translation_x) + i);
+                const axis: Axis = @fromBackingInt(@intCast(@backingInt(Axis.translation_x) + i));
 
                 const translation_axis = self.translation_axis[i];
 
@@ -941,8 +941,8 @@ pub const SixDOFConstraint = struct {
 
                 // Setup motors
                 for (0..3) |i| {
-                    const axis: Axis = @enumFromInt(@intFromEnum(Axis.rotation_x) + i);
-                    const a = @intFromEnum(axis);
+                    const axis: Axis = @fromBackingInt(@intCast(@backingInt(Axis.rotation_x) + i));
+                    const a = @backingInt(axis);
 
                     const rotation_axis = self.rotation_axis[i];
 
@@ -1061,7 +1061,7 @@ pub const SixDOFConstraint = struct {
         // Solve rotation motor
         if (self.rotation_motor_active) {
             for (0..3) |i| {
-                const a = @intFromEnum(Axis.rotation_x) + i;
+                const a = @backingInt(Axis.rotation_x) + i;
                 if (self.motor_rotation_constraint_part[i].isActive()) {
                     switch (self.motor_state[a]) {
                         .off => {
@@ -1103,7 +1103,7 @@ pub const SixDOFConstraint = struct {
                     // Calculate the min and max constraint force based on on which side we're limited
                     var limit_min: f32 = -math.flt_max;
                     var limit_max: f32 = math.flt_max;
-                    const axis: Axis = @enumFromInt(@intFromEnum(Axis.translation_x) + i);
+                    const axis: Axis = @fromBackingInt(@intCast(@backingInt(Axis.translation_x) + i));
                     if (!self.isFixedAxis(axis)) {
                         std.debug.assert(!self.isFreeAxis(axis));
                         if (self.displacement[i] <= self.limit_min[i])
@@ -1183,8 +1183,8 @@ pub const SixDOFConstraint = struct {
 
                     // Determine position error
                     var err: f32 = 0.0;
-                    const axis: Axis = @enumFromInt(@intFromEnum(Axis.translation_x) + i);
-                    const a = @intFromEnum(axis);
+                    const axis: Axis = @fromBackingInt(@intCast(@backingInt(Axis.translation_x) + i));
+                    const a = @backingInt(axis);
                     if (self.isFixedAxis(axis)) {
                         err = u.dot(translation_axis) - self.limit_min[a];
                     } else if (!self.isFreeAxis(axis)) {
@@ -1231,15 +1231,15 @@ pub const SixDOFConstraint = struct {
 
         // Draw target rotation
         const m_swing_twist = self.target_orientation.getSwingTwist();
-        if (isPositionMotor(self.motor_state[@intFromEnum(Axis.rotation_x)]))
+        if (isPositionMotor(self.motor_state[@backingInt(Axis.rotation_x)]))
             renderer.drawLine(position1, position1.addVec3(rotation1.mul(m_swing_twist.twist).rotateAxisY().mulScalar(draw_constraint_size)), Color.yellow);
-        if (isPositionMotor(self.motor_state[@intFromEnum(Axis.rotation_y)]) or isPositionMotor(self.motor_state[@intFromEnum(Axis.rotation_z)]))
+        if (isPositionMotor(self.motor_state[@backingInt(Axis.rotation_y)]) or isPositionMotor(self.motor_state[@backingInt(Axis.rotation_z)]))
             renderer.drawLine(position1, position1.addVec3(rotation1.mul(m_swing_twist.swing).rotateAxisX().mulScalar(draw_constraint_size)), Color.yellow);
 
         // Draw target angular velocity
         var target_angular_velocity = Vec3.zero();
         for (0..3) |i| {
-            if (isVelocityMotor(self.motor_state[@intFromEnum(Axis.rotation_x) + i]))
+            if (isVelocityMotor(self.motor_state[@backingInt(Axis.rotation_x) + i]))
                 target_angular_velocity.setComponent(@intCast(i), self.target_angular_velocity.getComponent(@intCast(i)));
         }
         if (!target_angular_velocity.eql(Vec3.zero()))
@@ -1250,9 +1250,9 @@ pub const SixDOFConstraint = struct {
     pub const drawConstraintLimits = if (Core.debug_renderer) drawConstraintLimitsImpl else {};
     fn drawConstraintLimitsImpl(self: *const SixDOFConstraint, renderer: *DebugRenderer) void {
         const draw_constraint_size = self.base.base.draw_constraint_size;
-        const rotation_x = @intFromEnum(Axis.rotation_x);
-        const rotation_y = @intFromEnum(Axis.rotation_y);
-        const rotation_z = @intFromEnum(Axis.rotation_z);
+        const rotation_x = @backingInt(Axis.rotation_x);
+        const rotation_y = @backingInt(Axis.rotation_y);
+        const rotation_z = @backingInt(Axis.rotation_z);
 
         // Get matrix that transforms from constraint space to world space
         const constraint_body1_to_world = RMat44.rotationTranslation(self.base.body1.getRotation().mul(self.constraint_to_body1), self.base.body1.getCenterOfMassTransform().mulVec3(self.local_space_position1));
@@ -1423,7 +1423,7 @@ test "SixDOFConstraintSettings: defaults, axis helpers, binary state, restoreFro
         try testing.expectEqual([6]f32{ 0, 0, 0, 0, 0, 0 }, settings.max_friction);
         try testing.expectEqual(SwingType.cone, settings.swing_type);
         for (0..SixDOFConstraintSettings.Axis.num) |a| {
-            const axis: SixDOFConstraintSettings.Axis = @enumFromInt(a);
+            const axis: SixDOFConstraintSettings.Axis = @fromBackingInt(@intCast(a));
             try testing.expectEqual(-math.flt_max, settings.limit_min[a]);
             try testing.expectEqual(math.flt_max, settings.limit_max[a]);
             try testing.expect(settings.isFreeAxis(axis) and !settings.isFixedAxis(axis));
@@ -1510,7 +1510,7 @@ test "SixDOFConstraintSettings: defaults, axis helpers, binary state, restoreFro
         var result = try testRestoreSettings(allocator, odd);
         defer result.deinit();
         const restored = virtual.downcast(SixDOFConstraintSettings, virtual.downcast(TwoBodyConstraintSettings, result.getPtr().?));
-        try testing.expectEqual(@as(u8, 7), @intFromEnum(restored.swing_type));
+        try testing.expectEqual(@as(u8, 7), @backingInt(restored.swing_type));
         const resaved = try testSaveSettings(allocator, restored.asSettingsConst());
         defer allocator.free(resaved);
         try testing.expectEqualSlices(u8, odd, resaved);
@@ -1641,7 +1641,7 @@ test "SixDOFConstraint: virtual dispatch, space conversions, settings and state"
     try testing.expectEqual(@as(f32, 2.0), c.getMaxFriction(.translation_z));
     try testing.expectEqual(settings.limits_spring_settings[1], c.getLimitsSpringSettings(.translation_y).*);
     try testing.expectEqual(settings.motor_settings[3], c.getMotorSettings(.rotation_x).*);
-    for (0..6) |a| try testing.expectEqual(MotorState.off, c.getMotorState(@enumFromInt(a)));
+    for (0..6) |a| try testing.expectEqual(MotorState.off, c.getMotorState(@fromBackingInt(@intCast(a))));
     try testing.expect(c.getTargetVelocityCS().eql(Vec3.zero()) and c.getTargetAngularVelocityCS().eql(Vec3.zero()));
     try testing.expect(c.getTargetPositionCS().eql(Vec3.zero()) and c.getTargetOrientationCS().eql(Quat.identity()));
 
@@ -1859,7 +1859,7 @@ test "SixDOFConstraint: motor states and target orientation" {
 
     for ([_]MotorState{ .velocity, .position, .position_and_velocity }) |state| {
         for (0..3) |i| {
-            const axis: SixDOFConstraint.Axis = @enumFromInt(3 + i);
+            const axis: SixDOFConstraint.Axis = @fromBackingInt(@intCast(3 + i));
             c.motor_rotation_constraint_part[i].total_lambda = 1.0;
             c.setMotorState(axis, state);
             try testing.expectEqual(@as(f32, 0.0), c.motor_rotation_constraint_part[i].total_lambda);
@@ -1946,7 +1946,7 @@ test "SixDOFConstraint: solver with fixed, limited and free axes, springs, motor
     {
         var settings = SixDOFConstraintSettings.init(allocator);
         defer settings.asSettings().deinit();
-        for (0..6) |a| settings.makeFixedAxis(@enumFromInt(a));
+        for (0..6) |a| settings.makeFixedAxis(@fromBackingInt(@intCast(a)));
         var t: TestSixDOF = undefined;
         try t.init(&context, allocator, &settings, Vec3.init(1, 2, 3), Vec3.init(0.5, -0.5, 0.25));
         defer t.deinit(&context);
@@ -2019,7 +2019,7 @@ test "SixDOFConstraint: solver with fixed, limited and free axes, springs, motor
         var settings = SixDOFConstraintSettings.init(allocator);
         defer settings.asSettings().deinit();
         settings.swing_type = swing_type;
-        for (0..3) |a| settings.makeFixedAxis(@enumFromInt(a));
+        for (0..3) |a| settings.makeFixedAxis(@fromBackingInt(@intCast(a)));
         settings.setLimitedAxis(.rotation_x, -0.2, 0.2);
         settings.setLimitedAxis(.rotation_y, -0.3, 0.3);
         settings.setLimitedAxis(.rotation_z, -0.3, 0.3);
@@ -2126,7 +2126,7 @@ test "SixDOFConstraint: solver with fixed, limited and free axes, springs, motor
             const base = t.c.asConstraint();
             for (0..3) |i| {
                 if ((mask & (@as(usize, 1) << @intCast(i))) != 0)
-                    t.c.setMotorState(@enumFromInt(3 + i), state);
+                    t.c.setMotorState(@fromBackingInt(@intCast(3 + i)), state);
             }
             try testing.expectEqual(@as(u8, @intCast(mask)), t.c.rotation_position_motor_active);
             const target = Quat.rotation(Vec3.init(1, 2, 3).normalized(), 0.3);
@@ -2183,8 +2183,8 @@ test "SixDOFConstraint: solver with fixed, limited and free axes, springs, motor
         try t.init(&context, allocator, &settings, Vec3.init(1, 0, 0), Vec3.init(0, 1, 0));
         defer t.deinit(&context);
         const base = t.c.asConstraint();
-        t.c.motor_state[0] = @enumFromInt(8);
-        t.c.motor_state[4] = @enumFromInt(8);
+        t.c.motor_state[0] = @fromBackingInt(@intCast(8));
+        t.c.motor_state[4] = @fromBackingInt(@intCast(8));
         t.c.cacheTranslationMotorActive();
         t.c.cacheRotationMotorActive();
         t.c.cacheRotationPositionMotorActive();
@@ -2239,7 +2239,7 @@ test "SixDOFConstraint: body 1 fixed to the world, static and kinematic bodies" 
     defer settings.asSettings().deinit();
     settings.position1 = body.getCenterOfMassPosition();
     settings.position2 = settings.position1;
-    for (0..3) |a| settings.makeFixedAxis(@enumFromInt(a));
+    for (0..3) |a| settings.makeFixedAxis(@fromBackingInt(@intCast(a)));
     var c = SixDOFConstraint.init(allocator, Body.fixedToWorld(), body, &settings);
     defer c.asConstraint().deinit();
     try testing.expect(c.local_space_position2.isNearZero(.{}));

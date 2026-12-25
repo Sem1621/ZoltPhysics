@@ -187,7 +187,7 @@ fn testEigenValues(comptime n: u32, matrix: @import("Matrix.zig").Matrix(n, n), 
     var eigen_val: Vector(n) = undefined;
     try std.testing.expect(eigenValueSymmetric(matrix, &eigen_vec, &eigen_val));
 
-    var found = [_]bool{false} ** n;
+    var found: [n]bool = @splat(false);
     for (0..n) |c_usize| {
         const c: u32 = @intCast(c_usize);
 

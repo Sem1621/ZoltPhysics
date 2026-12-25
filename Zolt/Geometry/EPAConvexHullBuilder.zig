@@ -50,9 +50,9 @@ pub const EPAConvexHullBuilder = struct {
 
     /// Class that holds the information of one triangle
     /// NonCopyable in Jolt: triangles are created in place by the TriangleFactory and are referenced by pointer.
-    pub const Triangle = extern struct {
+    pub const Triangle = struct {
         /// 3 edges of this triangle
-        edge: [3]Edge,
+        edge: [3]Edge align(@alignOf(Vec3)),
         /// Normal of this triangle, length is 2 times area of triangle
         normal: Vec3,
         /// Center of the triangle
@@ -224,10 +224,14 @@ pub const EPAConvexHullBuilder = struct {
     /// Construct in place with `init`: the fields have no defaults because a by-value default would zero-fill the
     /// 24 KB buffer.
     pub const TriangleFactory = struct {
-        /// Struct that stores both a triangle or a next pointer in case the triangle is unused
-        const Block = extern union {
+        /// Struct that stores both a triangle or a next pointer in case the triangle is unused (a union in Jolt). A Zig
+        /// union of a Triangle has a hidden tag in safe builds, so the next pointer overlays the first bytes of the triangle
+        const Block = struct {
             triangle: Triangle,
-            next_free: ?*Block,
+
+            fn nextFreeOf(self: *Block) *?*Block {
+                return @ptrCast(@alignCast(self));
+            }
         };
 
         /// Storage for triangles
@@ -255,7 +259,7 @@ pub const EPAConvexHullBuilder = struct {
             if (self.next_free) |next_free| {
                 // Entry available from the free list
                 t = &next_free.triangle;
-                self.next_free = next_free.next_free;
+                self.next_free = next_free.nextFreeOf().*;
             } else {
                 // Allocate from never used before triangle store
                 if (self.high_watermark >= max_triangles)
@@ -273,12 +277,12 @@ pub const EPAConvexHullBuilder = struct {
         /// Free a triangle
         pub fn freeTriangle(self: *TriangleFactory, t: *Triangle) void {
             // Destruct triangle (trivial)
-            if (builtin.mode == .Debug)
+            if (builtin.mode == .debug)
                 @memset(std.mem.asBytes(t), 0xcd);
 
             // Add triangle to the free list
             const tu: *Block = @ptrCast(t);
-            tu.next_free = self.next_free;
+            tu.nextFreeOf().* = self.next_free;
             self.next_free = tu;
         }
     };

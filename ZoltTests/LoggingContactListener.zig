@@ -69,7 +69,7 @@ pub const LoggingContactListener = struct {
     }
 
     fn key(pair: SubShapeIDPair) PairKey {
-        return @bitCast(pair);
+        return @bitCast(std.mem.toBytes(pair));
     }
 
     /// Jolt's CHECK in a callback (called with the log mutex locked)
@@ -87,7 +87,7 @@ pub const LoggingContactListener = struct {
         _ = .{ base_offset, collision_result };
 
         // Check ordering contract between body 1 and body 2
-        const contract = @intFromEnum(body1.getMotionType()) >= @intFromEnum(body2.getMotionType()) or
+        const contract = @backingInt(body1.getMotionType()) >= @backingInt(body2.getMotionType()) or
             (body1.getMotionType() == body2.getMotionType() and body1.getID().lessThan(body2.getID()));
 
         self.log_mutex.lock(io);

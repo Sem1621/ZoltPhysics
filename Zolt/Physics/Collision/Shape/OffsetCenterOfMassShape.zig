@@ -874,7 +874,7 @@ test "OffsetCenterOfMassShape: binary state, sub shape state, restoreFromBinaryS
     var buffer: [64]u8 = undefined;
     const bytes = saveToBuffer(offset.asShape(), &buffer);
     try testing.expectEqual(@as(usize, 1 + 8 + 12), bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.offset_center_of_mass), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.offset_center_of_mass), bytes[0]);
 
     var result = try restoreFromBuffer(allocator, bytes);
     defer result.deinit();

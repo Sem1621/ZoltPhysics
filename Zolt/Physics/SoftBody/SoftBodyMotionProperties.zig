@@ -7,8 +7,9 @@
 //! - `allocator` (Zolt) is the allocator of the BodyManager that created the soft body. It allocates the arrays.
 //!   `deinit` is Jolt's `~SoftBodyMotionProperties`: it frees the arrays and releases the shared settings and the leaf
 //!   shapes of the colliding shapes and sensors.
-//! - `RodState` is an extern struct with an extern union: IntegratePositions reuses the storage of the angular velocity
-//!   for the previous rotation, which is defined for an extern union.
+//! - Jolt's anonymous union in `RodState` is `RodStorage`, the 16 bytes of both members with accessors: IntegratePositions
+//!   reuses the storage of the angular velocity for the previous rotation. A Zig extern union cannot hold a vector, and a
+//!   plain union has a hidden tag in safe builds.
 //! - `mSkinStateTransform` only exists with JPH_DEBUG_RENDERER: `skin_state_transform` is `void` without the option. Its
 //!   two writes (SkinVertices, UpdateSoftBodyState) are `if (Core.debug_renderer)` statements.
 //! - `mNeedContactCallback` is a `std.atomic.Value(bool)`, Jolt's relaxed order is `.monotonic`. `mNumSensors` (Jolt's
@@ -204,17 +205,35 @@ pub const SoftBodyMotionProperties = struct {
         }
     };
 
+    /// The storage of mAngularVelocity and mPreviousRotationInternal (Jolt's anonymous union in RodState)
+    pub const RodStorage = struct {
+        bits: Vec4.Type,
+
+        pub fn initAngularVelocity(angular_velocity: Vec3) RodStorage {
+            return .{ .bits = angular_velocity.value };
+        }
+
+        pub fn initPreviousRotationInternal(previous_rotation_internal: Quat) RodStorage {
+            return .{ .bits = previous_rotation_internal.value.value };
+        }
+
+        /// Angular velocity of the rod, relative to center of mass transform, valid only outside of the simulation.
+        pub fn angularVelocity(self: RodStorage) Vec3 {
+            return .{ .value = self.bits };
+        }
+
+        /// Internal use only. Previous rotation of the rod, relative to center of mass transform, valid only during the simulation.
+        pub fn previousRotationInternal(self: RodStorage) Quat {
+            return .{ .value = .{ .value = self.bits } };
+        }
+    };
+
     /// Information about the current state of a rod (private in Jolt).
-    pub const RodState = extern struct {
+    pub const RodState = struct {
         /// Rotation of the rod, relative to center of mass transform
         rotation: Quat,
         /// Jolt's anonymous union
-        u: extern union {
-            /// Angular velocity of the rod, relative to center of mass transform, valid only outside of the simulation.
-            angular_velocity: Vec3,
-            /// Internal use only. Previous rotation of the rod, relative to center of mass transform, valid only during the simulation.
-            previous_rotation_internal: Quat,
-        },
+        u: RodStorage,
 
         comptime {
             std.debug.assert(@sizeOf(RodState) == 32);
@@ -345,7 +364,7 @@ pub const SoftBodyMotionProperties = struct {
             const rotation_q = rotation.getQuaternion();
             for (self.rod_states.items, shared.rod_stretch_shear_constraints.items) |*out_rod, *in_rod| {
                 out_rod.rotation = rotation_q.mul(in_rod.bishop);
-                out_rod.u = .{ .angular_velocity = Vec3.zero() };
+                out_rod.u = .initAngularVelocity(Vec3.zero());
             }
         }
 
@@ -395,7 +414,7 @@ pub const SoftBodyMotionProperties = struct {
     }
 
     pub fn getRodAngularVelocity(self: *const SoftBodyMotionProperties, index: u32) Vec3 {
-        return self.rod_states.items[index].u.angular_velocity;
+        return self.rod_states.items[index].u.angularVelocity();
     }
 
     /// Get the materials of the soft body
@@ -615,7 +634,7 @@ pub const SoftBodyMotionProperties = struct {
 
                 var rod_center = d.c.transform;
                 rod_center.setTranslation(x0.add(x1).mulScalar(0.5));
-                d.c.renderer.drawArrow(rod_center.getTranslation(), rod_center.getTranslation().addVec3(state.u.angular_velocity), color, 0.01 * rod.length);
+                d.c.renderer.drawArrow(rod_center.getTranslation(), rod_center.getTranslation().addVec3(state.u.angularVelocity()), color, 0.01 * rod.length);
 
                 const rod_frame = rod_center.mul(RMat44.rotationQuat(state.rotation));
                 d.c.renderer.drawCoordinateSystem(rod_frame, .{ .size = 0.3 * rod.length });
@@ -732,7 +751,7 @@ pub const SoftBodyMotionProperties = struct {
 
         for (self.rod_states.items) |*r| {
             stream.write(r.rotation);
-            stream.write(r.u.angular_velocity);
+            stream.write(r.u.angularVelocity());
         }
 
         for (self.skin_state.items) |*s| {
@@ -758,7 +777,9 @@ pub const SoftBodyMotionProperties = struct {
 
         for (self.rod_states.items) |*r| {
             stream.read(&r.rotation);
-            stream.read(&r.u.angular_velocity);
+            var angular_velocity = r.u.angularVelocity();
+            stream.read(&angular_velocity);
+            r.u = .initAngularVelocity(angular_velocity);
         }
 
         for (self.skin_state.items) |*s| {
@@ -1225,12 +1246,12 @@ pub const SoftBodyMotionProperties = struct {
         const half_dt = 0.5 * dt;
         for (self.rod_states.items) |*r| {
             // Damping
-            r.u.angular_velocity = r.u.angular_velocity.mulScalar(linear_damping);
+            r.u = .initAngularVelocity(r.u.angularVelocity().mulScalar(linear_damping));
 
             // Integrate
             const rotation = r.rotation;
-            const delta_rotation = Quat.multiplyImaginary(r.u.angular_velocity, rotation).mulScalar(half_dt);
-            r.u = .{ .previous_rotation_internal = rotation }; // Overwrites mAngularVelocity
+            const delta_rotation = Quat.multiplyImaginary(r.u.angularVelocity(), rotation).mulScalar(half_dt);
+            r.u = .initPreviousRotationInternal(rotation); // Overwrites mAngularVelocity
             r.rotation = rotation.add(delta_rotation).normalized();
         }
     }
@@ -1659,7 +1680,7 @@ pub const SoftBodyMotionProperties = struct {
         // Calculate the new angular velocity for all rods
         const two_div_dt = 2.0 / dt;
         for (self.rod_states.items) |*r|
-            r.u = .{ .angular_velocity = r.rotation.mul(r.u.previous_rotation_internal.conjugated()).getXYZ().mulScalar(two_div_dt) }; // Overwrites mPreviousRotationInternal
+            r.u = .initAngularVelocity(r.rotation.mul(r.u.previousRotationInternal().conjugated()).getXYZ().mulScalar(two_div_dt)); // Overwrites mPreviousRotationInternal
     }
 
     /// Update the state of the soft body (position, velocity, bounds) (private in Jolt)

@@ -220,6 +220,7 @@ const TestLayers = @import("test_layers");
 const parity_options = @import("parity_options");
 const SimScenes = @import("SimScenes.zig");
 const ParityRenderer = @import("../Renderer/ParityRenderer.zig");
+const Reflection = zolt.Reflection;
 
 const Allocator = std.mem.Allocator;
 const Core = zolt.Core;
@@ -501,7 +502,7 @@ const ActivationListenerImpl = struct {
     world: *ZoltWorld,
 
     fn record(self: *ActivationListenerImpl, kind: RecordKind, body_id: BodyID, body_user_data: u64) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(kind) };
+        var r: SimRecord = .{ .kind = @backingInt(kind) };
         r.ids[0] = body_id.getIndexAndSequenceNumber();
         r.data[0] = @truncate(body_user_data);
         r.data[1] = @truncate(body_user_data >> 32);
@@ -559,7 +560,7 @@ const ContactListenerImpl = struct {
 
     pub fn onContactValidate(self: *ContactListenerImpl, body1: *const Body, body2: *const Body, base_offset: RVec3, collision_result: *const CollideShapeResult) ValidateResult {
         _ = base_offset;
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.contact_validate) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.contact_validate) };
         r.ids = .{ body1.getID().getIndexAndSequenceNumber(), body2.getID().getIndexAndSequenceNumber(), collision_result.sub_shape_id1.getValue(), collision_result.sub_shape_id2.getValue() };
         r.data[0] = floatBits(collision_result.penetration_depth);
         r.data[1] = floatBits(collision_result.penetration_axis.getX());
@@ -613,7 +614,7 @@ const ContactListenerImpl = struct {
     }
 
     fn record(self: *ContactListenerImpl, kind: RecordKind, body1: *const Body, body2: *const Body, manifold: *const ContactManifold, settings: *const ContactSettings) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(kind) };
+        var r: SimRecord = .{ .kind = @backingInt(kind) };
         r.ids = .{ body1.getID().getIndexAndSequenceNumber(), body2.getID().getIndexAndSequenceNumber(), manifold.sub_shape_id1.getValue(), manifold.sub_shape_id2.getValue() };
         r.data = .{
             floatBits(manifold.world_space_normal.getX()),
@@ -639,7 +640,7 @@ const ContactListenerImpl = struct {
     }
 
     pub fn onContactRemoved(self: *ContactListenerImpl, sub_shape_pair: *const SubShapeIDPair) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.contact_removed) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.contact_removed) };
         r.ids = .{ sub_shape_pair.body1_id.getIndexAndSequenceNumber(), sub_shape_pair.sub_shape_id1.getValue(), sub_shape_pair.body2_id.getIndexAndSequenceNumber(), sub_shape_pair.sub_shape_id2.getValue() };
         self.recorder.add(r);
     }
@@ -860,7 +861,7 @@ const StepListenerImpl = struct {
     num_calls: u32 = 0,
 
     pub fn onStep(self: *StepListenerImpl, context: *const PhysicsStepListenerContext) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.step) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.step) };
         r.ids[0] = self.index;
         r.ids[1] = self.num_calls;
         self.num_calls += 1;
@@ -877,7 +878,7 @@ const StepListenerImpl = struct {
         const bi = context.physics_system.getBodyInterfaceNoLockMut();
         const dt = context.delta_time;
         const delta = Vec3.init(desc.f[1], desc.f[2], desc.f[3]).mulScalar(dt);
-        switch (@as(StepListenerMode, @enumFromInt(desc.mode))) {
+        switch (@as(StepListenerMode, @fromBackingInt(@intCast(desc.mode)))) {
             .linear_velocity => bi.setLinearVelocity(id, bi.getLinearVelocity(id).mulScalar(desc.f[0]).add(delta)),
             .angular_velocity => bi.setAngularVelocity(id, bi.getAngularVelocity(id).mulScalar(desc.f[0]).add(delta)),
             .add_linear_velocity => bi.addLinearVelocity(id, delta),
@@ -978,21 +979,21 @@ const ZoltWorld = struct {
         self.system.setPhysicsSettings(&settings);
         self.system.setGravity(load3(&desc.gravity));
         self.activation_listener = .{ .recorder = &self.recorder, .world = self };
-        self.contact_listener = .{ .recorder = &self.recorder, .mode = @enumFromInt(desc.contact_listener_mode) };
+        self.contact_listener = .{ .recorder = &self.recorder, .mode = @fromBackingInt(@intCast(desc.contact_listener_mode)) };
         self.system.setBodyActivationListener(.init(&self.activation_listener));
         self.system.setContactListener(.init(&self.contact_listener));
-        switch (@as(CombineMode, @enumFromInt(desc.combine_mode))) {
+        switch (@as(CombineMode, @fromBackingInt(@intCast(desc.combine_mode)))) {
             .default => {},
             .custom => {
                 self.system.setCombineFriction(CustomCombine.friction);
                 self.system.setCombineRestitution(CustomCombine.restitution);
             },
         }
-        switch (@as(SimShapeFilterMode, @enumFromInt(desc.sim_shape_filter_mode))) {
+        switch (@as(SimShapeFilterMode, @fromBackingInt(@intCast(desc.sim_shape_filter_mode)))) {
             .none => {},
             .filter_spheres => self.system.setSimShapeFilter(&self.sphere_filter.base),
         }
-        switch (@as(SimCollideMode, @enumFromInt(desc.sim_collide_mode))) {
+        switch (@as(SimCollideMode, @fromBackingInt(@intCast(desc.sim_collide_mode)))) {
             .default => {},
             .all => self.system.setSimCollideBodyVsBody(.{ .function = SimCollide.all }),
             .per_leaf => self.system.setSimCollideBodyVsBody(.{ .function = SimCollide.perLeaf }),
@@ -1084,7 +1085,7 @@ const ZoltWorld = struct {
         const allocator = self.allocator;
         const p = &shape.params;
         const floats = self.desc.floats;
-        return switch (@as(ShapeKind, @enumFromInt(shape.kind))) {
+        return switch (@as(ShapeKind, @fromBackingInt(@intCast(shape.kind)))) {
             .sphere => convex(try zolt.SphereShapeSettings.create(allocator, p[0], .{}), shape),
             .box => convex(try zolt.BoxShapeSettings.create(allocator, load3(p[0..3]), .{ .convex_radius = p[3] }), shape),
             .capsule => convex(try zolt.CapsuleShapeSettings.create(allocator, p[0], p[1], .{}), shape),
@@ -1152,7 +1153,7 @@ const ZoltWorld = struct {
 
     /// MakeBodyCreationSettings of SimulationReference.cpp (the caller deinits the result)
     fn makeBodyCreationSettings(self: *const ZoltWorld, b: *const SimBody) BodyCreationSettings {
-        var s: BodyCreationSettings = .initWithShape(self.shapes.items[b.shape].get().?, loadR3(&b.position), loadQuat(&b.rotation), @enumFromInt(b.motion_type), @intCast(b.object_layer));
+        var s: BodyCreationSettings = .initWithShape(self.shapes.items[b.shape].get().?, loadR3(&b.position), loadQuat(&b.rotation), @fromBackingInt(@intCast(b.motion_type)), @intCast(b.object_layer));
         s.linear_velocity = load3(&b.linear_velocity);
         s.angular_velocity = load3(&b.angular_velocity);
         s.user_data = b.user_data;
@@ -1163,7 +1164,7 @@ const ZoltWorld = struct {
         s.collide_kinematic_vs_non_dynamic = b.collide_kinematic_vs_non_dynamic != 0;
         s.use_manifold_reduction = b.use_manifold_reduction != 0;
         s.apply_gyroscopic_force = b.apply_gyroscopic_force != 0;
-        s.motion_quality = @enumFromInt(b.motion_quality);
+        s.motion_quality = @fromBackingInt(@intCast(b.motion_quality));
         s.enhanced_internal_edge_removal = b.enhanced_internal_edge_removal != 0;
         s.allow_sleeping = b.allow_sleeping != 0;
         s.friction = b.friction;
@@ -1175,7 +1176,7 @@ const ZoltWorld = struct {
         s.gravity_factor = b.gravity_factor;
         s.num_velocity_steps_override = b.num_velocity_steps_override;
         s.num_position_steps_override = b.num_position_steps_override;
-        s.override_mass_properties = @enumFromInt(b.override_mass_properties);
+        s.override_mass_properties = @fromBackingInt(@intCast(b.override_mass_properties));
         s.inertia_multiplier = b.inertia_multiplier;
         s.mass_properties_override.mass = b.mass;
         const m = &b.inertia;
@@ -1207,7 +1208,7 @@ const ZoltWorld = struct {
         const activation: Activation = if (op.activation == 0) .activate else .dont_activate;
         const f = &op.f;
         const r = loadR3(&op.r);
-        const kind: OpKind = @enumFromInt(op.kind);
+        const kind: OpKind = @fromBackingInt(@intCast(op.kind));
 
         switch (kind) {
             .create_body, .create_and_add_body, .create_body_no_add => {
@@ -1279,8 +1280,8 @@ const ZoltWorld = struct {
             .set_position_and_rotation_when_changed => bi.setPositionAndRotationWhenChanged(id, r, loadQuat(f[0..4]), activation),
             .set_position_rotation_and_velocity => bi.setPositionRotationAndVelocity(id, r, loadQuat(f[0..4]), load3(f[4..7]), load3(f[7..10])),
             .move_kinematic => bi.moveKinematic(id, r, loadQuat(f[0..4]), f[4]),
-            .set_motion_type => bi.setMotionType(id, @enumFromInt(op.index), activation),
-            .set_motion_quality => bi.setMotionQuality(id, @enumFromInt(op.index)),
+            .set_motion_type => bi.setMotionType(id, @fromBackingInt(@intCast(op.index)), activation),
+            .set_motion_quality => bi.setMotionQuality(id, @fromBackingInt(@intCast(op.index))),
             .set_gravity_factor => bi.setGravityFactor(id, f[0]),
             .set_max_linear_velocity => bi.setMaxLinearVelocity(id, f[0]),
             .set_max_angular_velocity => bi.setMaxAngularVelocity(id, f[0]),
@@ -1361,11 +1362,11 @@ const ZoltWorld = struct {
             // The constraint operations (Phase 6) and the character, ragdoll and vehicle operations (Phase 7): every OpKind
             // in a ConstraintOpRange / Phase7OpRange, without a list that the worker groups would extend at the same place
             inline else => |k| {
-                if (comptime ConstraintOpRange.of(@intFromEnum(k)) != null) {
+                if (comptime ConstraintOpRange.of(@backingInt(k)) != null) {
                     return self.applyConstraintOp(op);
-                } else if (comptime Phase7OpRange.of(@intFromEnum(k)) != null) {
+                } else if (comptime Phase7OpRange.of(@backingInt(k)) != null) {
                     return self.applyPhase7Op(op);
-                } else if (comptime SimScenes.isSoftBodyOp(@intFromEnum(k))) {
+                } else if (comptime SimScenes.isSoftBodyOp(@backingInt(k))) {
                     return SoftBodySlot.applyOp(self, op);
                 } else {
                     @compileError("operation without prong: " ++ @tagName(k));
@@ -1412,7 +1413,7 @@ const ZoltWorld = struct {
     /// the slot of their ConstraintOpRange
     fn applyConstraintOp(self: *ZoltWorld, op: *const SimOp) !u32 {
         const allocator = self.allocator;
-        const kind: OpKind = @enumFromInt(op.kind);
+        const kind: OpKind = @fromBackingInt(@intCast(op.kind));
         const i = &op.i;
         const f = &op.f;
 
@@ -1530,7 +1531,7 @@ const ZoltWorld = struct {
         defer self.recorder.mutex.unlock(io);
         var n: u32 = 0;
         for (self.recorder.records.items) |r| {
-            if (r.kind == @intFromEnum(kind)) n += 1;
+            if (r.kind == @backingInt(kind)) n += 1;
         }
         return n;
     }
@@ -1542,7 +1543,7 @@ const ZoltWorld = struct {
     /// the vehicle variants get the vehicle of their handle from VehicleSlot and return its ConstraintState
     /// (ApplyVehicleOp of the .cpp)
     fn applyPhase7Op(self: *ZoltWorld, op: *const SimOp) !u32 {
-        const kind: OpKind = @enumFromInt(op.kind);
+        const kind: OpKind = @fromBackingInt(@intCast(op.kind));
         return switch (Phase7OpRange.of(op.kind).?) {
             .character => if (kind == .create_character) CharacterSlot.create(self, op) else CharacterSlot.applyOp(self, op),
             .character_virtual => if (kind == .create_character_virtual) CharacterVirtualSlot.create(self, op) else CharacterVirtualSlot.applyOp(self, op),
@@ -1799,7 +1800,7 @@ const CppWorld = struct {
     /// The subtype of constraint `index` of the system (null: none, or a subtype Zolt does not know)
     fn constraintSubType(self: CppWorld, index: u32) ?zolt.ConstraintSubType {
         const sub_type = jolt.jolt_sim_constraint_sub_type(self.handle, index);
-        return if (sub_type < @typeInfo(zolt.ConstraintSubType).@"enum".fields.len) @enumFromInt(sub_type) else null;
+        return if (sub_type < @typeInfo(zolt.ConstraintSubType).@"enum".field_names.len) @fromBackingInt(@intCast(sub_type)) else null;
     }
 
     /// The number of constraints of the system whose IsActive() is true
@@ -1860,7 +1861,7 @@ const CppWorld = struct {
         const bytes = restore_from orelse &.{};
         out.clearRetainingCapacity();
         while (true) {
-            const size = jolt.jolt_sim_vehicle_settings_part(desc, index, @intFromEnum(part), item, @intFromBool(restore_from != null), bytes.ptr, @intCast(bytes.len), out.items.ptr, @intCast(out.capacity));
+            const size = jolt.jolt_sim_vehicle_settings_part(desc, index, @backingInt(part), item, @intFromBool(restore_from != null), bytes.ptr, @intCast(bytes.len), out.items.ptr, @intCast(out.capacity));
             if (size == no_bytes) return false;
             if (size <= out.capacity) {
                 out.items.len = size;
@@ -2437,7 +2438,7 @@ fn writeObjectValue(w: *std.Io.Writer, value: *const ObjectValue, bytes: []const
         },
         .real => {
             const v = std.mem.bytesToValue(Real, b[0..@sizeOf(Real)]);
-            try w.print("0x{x} ({e})", .{ @as(std.meta.Int(.unsigned, @bitSizeOf(Real)), @bitCast(v)), v });
+            try w.print("0x{x} ({e})", .{ @as(@Int(.unsigned, @bitSizeOf(Real)), @bitCast(v)), v });
         },
     }
 }
@@ -2647,7 +2648,7 @@ const UpdateWatchdog = struct {
 
     /// An update of `side` starts
     fn enter(self: *UpdateWatchdog, side: UpdateSide) void {
-        self.num_updates[@intFromEnum(side)] += 1;
+        self.num_updates[@backingInt(side)] += 1;
         self.side.store(side, .monotonic);
         self.started.store(now(), .release);
     }
@@ -2891,7 +2892,7 @@ const Run = struct {
         const ops = self.builder.ops.items;
         while (op_index.* < ops.len and ops[op_index.*].update == self.update) : (op_index.* += 1) {
             const op = &ops[op_index.*];
-            switch (@as(OpKind, @enumFromInt(op.kind))) {
+            switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
                 .set_update => {
                     delta_time.* = op.f[0];
                     collision_steps.* = op.count;
@@ -3260,7 +3261,7 @@ fn recordsReach(records: []const u32, bits: u128) bool {
     var reached = true;
     for (records, 0..) |count, kind| {
         if (kind < 128 and (bits & (@as(u128, 1) << @intCast(kind))) != 0 and count == 0) {
-            std.debug.print("SimulationParity: no {t} records\n", .{@as(RecordKind, @enumFromInt(kind))});
+            std.debug.print("SimulationParity: no {t} records\n", .{@as(RecordKind, @fromBackingInt(@intCast(kind)))});
             reached = false;
         }
     }
@@ -3273,7 +3274,7 @@ fn maxManifoldsPerBodyPair(allocator: Allocator, records: []const SimRecord) All
     defer counts.deinit(allocator);
     var max: u32 = 0;
     for (records) |r| {
-        if (r.kind != @intFromEnum(RecordKind.contact_added) and r.kind != @intFromEnum(RecordKind.contact_persisted))
+        if (r.kind != @backingInt(RecordKind.contact_added) and r.kind != @backingInt(RecordKind.contact_persisted))
             continue;
         const count = try counts.getOrPutValue(allocator, .{ r.ids[0], r.ids[1] }, 0);
         count.value_ptr.* += 1;
@@ -3346,7 +3347,7 @@ fn createScene(allocator: Allocator, builder: *const SceneBuilder) !void {
     defer zw.destroy();
     for (builder.ops.items) |*op| {
         if (op.update != 0) break;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .set_update, .snapshot, .restore_cross => {},
             else => _ = try zw.applyOp(op),
         }
@@ -3393,13 +3394,13 @@ fn castConstraint(comptime T: type, c: *TwoBodyConstraint, sub_type: zolt.Constr
 
 /// The EConstraintSpace of a description member
 fn loadSpace(v: u32) zolt.ConstraintSpace {
-    return @enumFromInt(@as(i32, @bitCast(v)));
+    return @fromBackingInt(@intCast(@as(i32, @bitCast(v))));
 }
 
 /// A spring of a description: mode, frequency / stiffness, damping (SimLoadSpring)
 fn loadSpring(mode: u32, f: []const f32) zolt.SpringSettings {
     var s: zolt.SpringSettings = .{};
-    s.mode = @enumFromInt(@as(u8, @intCast(mode)));
+    s.mode = @fromBackingInt(@intCast(@as(u8, @intCast(mode))));
     s.frequency = f[0];
     s.damping = f[1];
     return s;
@@ -3445,7 +3446,7 @@ const FixedPointSlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .fixed => {
                 const s = try zolt.FixedConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3471,7 +3472,7 @@ const FixedPointSlot = struct {
 
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
         _ = world;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .point_set_point1 => (try castConstraint(zolt.PointConstraint, c, .point)).setPoint1(loadSpace(op.i[0]), loadR3(&op.r)),
             .point_set_point2 => (try castConstraint(zolt.PointConstraint, c, .point)).setPoint2(loadSpace(op.i[0]), loadR3(&op.r)),
             else => return error.SceneNotSupported,
@@ -3493,7 +3494,7 @@ const DistancePulleySlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .distance => {
                 const s = try zolt.DistanceConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3522,7 +3523,7 @@ const DistancePulleySlot = struct {
 
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
         _ = world;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .distance_set_distance => (try castConstraint(zolt.DistanceConstraint, c, .distance)).setDistance(op.f[0], op.f[1]),
             .distance_set_limits_spring_settings => (try castConstraint(zolt.DistanceConstraint, c, .distance)).setLimitsSpringSettings(loadSpring(op.i[0], op.f[0..2])),
             .pulley_set_length => (try castConstraint(zolt.PulleyConstraint, c, .pulley)).setLength(op.f[0], op.f[1]),
@@ -3545,7 +3546,7 @@ const HingeSlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .hinge => {
                 const s = try zolt.HingeConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3571,9 +3572,9 @@ const HingeSlot = struct {
         const i = &op.i;
         const f = &op.f;
         const hinge = try castConstraint(zolt.HingeConstraint, c, .hinge);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .hinge_set_max_friction_torque => hinge.setMaxFrictionTorque(f[0]),
-            .hinge_set_motor_state => hinge.setMotorState(@enumFromInt(@as(i32, @bitCast(i[0])))),
+            .hinge_set_motor_state => hinge.setMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(i[0]))))),
             .hinge_set_target_angular_velocity => hinge.setTargetAngularVelocity(f[0]),
             .hinge_set_target_angle => hinge.setTargetAngle(f[0]),
             .hinge_set_target_orientation_bs => hinge.setTargetOrientationBS(loadQuat(f[0..4])),
@@ -3606,7 +3607,7 @@ const SliderSlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .slider => {
                 const s = try zolt.SliderConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3635,9 +3636,9 @@ const SliderSlot = struct {
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
         _ = world;
         const f = &op.f;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .slider_set_max_friction_force => (try castConstraint(zolt.SliderConstraint, c, .slider)).setMaxFrictionForce(f[0]),
-            .slider_set_motor_state => (try castConstraint(zolt.SliderConstraint, c, .slider)).setMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
+            .slider_set_motor_state => (try castConstraint(zolt.SliderConstraint, c, .slider)).setMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
             .slider_set_target_velocity => (try castConstraint(zolt.SliderConstraint, c, .slider)).setTargetVelocity(f[0]),
             .slider_set_target_position => (try castConstraint(zolt.SliderConstraint, c, .slider)).setTargetPosition(f[0]),
             .slider_set_limits => (try castConstraint(zolt.SliderConstraint, c, .slider)).setLimits(f[0], f[1]),
@@ -3669,7 +3670,7 @@ const ConeSwingTwistSlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .cone => {
                 const s = try zolt.ConeConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3683,7 +3684,7 @@ const ConeSwingTwistSlot = struct {
             .swing_twist => {
                 const s = try zolt.SwingTwistConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
-                s.swing_type = @enumFromInt(@as(u8, @truncate(i[1])));
+                s.swing_type = @fromBackingInt(@intCast(@as(u8, @truncate(i[1]))));
                 s.position1 = loadR3(r[0..3]);
                 s.twist_axis1 = load3(f[0..3]);
                 s.plane_axis1 = load3(f[3..6]);
@@ -3706,8 +3707,8 @@ const ConeSwingTwistSlot = struct {
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
         _ = world;
         const f = &op.f;
-        const motor_state: zolt.MotorState = @enumFromInt(@as(i32, @bitCast(op.i[0])));
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        const motor_state: zolt.MotorState = @fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))));
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .cone_set_half_cone_angle => (try castConstraint(zolt.ConeConstraint, c, .cone)).setHalfConeAngle(f[0]),
             .swing_twist_set_normal_half_cone_angle => (try castConstraint(zolt.SwingTwistConstraint, c, .swing_twist)).setNormalHalfConeAngle(f[0]),
             .swing_twist_set_plane_half_cone_angle => (try castConstraint(zolt.SwingTwistConstraint, c, .swing_twist)).setPlaneHalfConeAngle(f[0]),
@@ -3759,11 +3760,11 @@ const SixDOFSlot = struct {
         const i = &c.i;
         const r = &c.r;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .six_dof => {
                 const s = try zolt.SixDOFConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
-                s.swing_type = @enumFromInt(@as(u8, @intCast(i[1])));
+                s.swing_type = @fromBackingInt(@intCast(@as(u8, @intCast(i[1]))));
                 s.position1 = loadR3(r[0..3]);
                 s.axis_x1 = load3(f[0..3]);
                 s.axis_y1 = load3(f[3..6]);
@@ -3789,18 +3790,18 @@ const SixDOFSlot = struct {
         const i = &op.i;
         const f = &op.f;
         const six_dof = try castConstraint(zolt.SixDOFConstraint, c, .six_dof);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .six_dof_set_translation_limits => six_dof.setTranslationLimits(load3(f[0..3]), load3(f[3..6])),
             .six_dof_set_rotation_limits => six_dof.setRotationLimits(load3(f[0..3]), load3(f[3..6])),
-            .six_dof_set_limits_spring_settings => six_dof.setLimitsSpringSettings(@enumFromInt(i[0]), loadSpring(i[1], f[0..2])),
-            .six_dof_set_max_friction => six_dof.setMaxFriction(@enumFromInt(i[0]), f[0]),
-            .six_dof_set_motor_state => six_dof.setMotorState(@enumFromInt(i[0]), @enumFromInt(@as(i32, @bitCast(i[1])))),
+            .six_dof_set_limits_spring_settings => six_dof.setLimitsSpringSettings(@fromBackingInt(@intCast(i[0])), loadSpring(i[1], f[0..2])),
+            .six_dof_set_max_friction => six_dof.setMaxFriction(@fromBackingInt(@intCast(i[0])), f[0]),
+            .six_dof_set_motor_state => six_dof.setMotorState(@fromBackingInt(@intCast(i[0])), @fromBackingInt(@intCast(@as(i32, @bitCast(i[1]))))),
             .six_dof_set_target_velocity_cs => six_dof.setTargetVelocityCS(load3(f[0..3])),
             .six_dof_set_target_angular_velocity_cs => six_dof.setTargetAngularVelocityCS(load3(f[0..3])),
             .six_dof_set_target_position_cs => six_dof.setTargetPositionCS(load3(f[0..3])),
             .six_dof_set_target_orientation_cs => six_dof.setTargetOrientationCS(loadQuat(f[0..4])),
             .six_dof_set_target_orientation_bs => six_dof.setTargetOrientationBS(loadQuat(f[0..4])),
-            .six_dof_set_motor_settings => six_dof.getMotorSettingsMut(@enumFromInt(i[0])).* = loadMotor(i[1], f[0..6]),
+            .six_dof_set_motor_settings => six_dof.getMotorSettingsMut(@fromBackingInt(@intCast(i[0]))).* = loadMotor(i[1], f[0..6]),
             else => return error.SceneNotSupported,
         }
     }
@@ -3860,21 +3861,21 @@ const PathSlot = struct {
         s.path_fraction = f[7];
         s.max_friction_force = f[8];
         s.position_motor_settings = loadMotor(i[4], f[9..15]);
-        s.rotation_constraint_type = @enumFromInt(@as(i32, @bitCast(i[3])));
+        s.rotation_constraint_type = @fromBackingInt(@intCast(@as(i32, @bitCast(i[3]))));
         return .init(s.asSettings());
     }
 
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
         const i = &op.i;
         const f = &op.f;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .path_set_path => {
                 var path: Ref(zolt.PathConstraintPath) = if (i[0] != 0) try makePath(world.allocator, &world.desc.constraints[i[1]]) else .empty;
                 defer path.deinit();
                 try (try castConstraint(zolt.PathConstraint, c, .path)).setPath(path.get(), f[0]);
             },
             .path_set_max_friction_force => (try castConstraint(zolt.PathConstraint, c, .path)).setMaxFrictionForce(f[0]),
-            .path_set_position_motor_state => (try castConstraint(zolt.PathConstraint, c, .path)).setPositionMotorState(@enumFromInt(@as(i32, @bitCast(i[0])))),
+            .path_set_position_motor_state => (try castConstraint(zolt.PathConstraint, c, .path)).setPositionMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(i[0]))))),
             .path_set_target_velocity => (try castConstraint(zolt.PathConstraint, c, .path)).setTargetVelocity(f[0]),
             .path_set_target_path_fraction => (try castConstraint(zolt.PathConstraint, c, .path)).setTargetPathFraction(f[0]),
             .path_set_position_motor_settings => (try castConstraint(zolt.PathConstraint, c, .path)).getPositionMotorSettingsMut().* = loadMotor(i[0], f[0..6]),
@@ -3915,7 +3916,7 @@ const GearRackAndPinionSlot = struct {
     fn makeSettings(allocator: Allocator, c: *const SimConstraint) !Ref(ConstraintSettings) {
         const i = &c.i;
         const f = &c.f;
-        switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+        switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
             .gear => {
                 const s = try zolt.GearConstraintSettings.create(allocator);
                 s.space = loadSpace(i[0]);
@@ -3943,7 +3944,7 @@ const GearRackAndPinionSlot = struct {
     }
 
     fn applyOp(world: *ZoltWorld, op: *const SimOp, c: *TwoBodyConstraint) !void {
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .gear_set_constraints => try setConstraints(world, &(try castConstraint(zolt.GearConstraint, c, .gear)).base, op.i[0], op.i[1]),
             .rack_and_pinion_set_constraints => try setConstraints(world, &(try castConstraint(zolt.RackAndPinionConstraint, c, .rack_and_pinion)).base, op.i[0], op.i[1]),
             else => return error.SceneNotSupported,
@@ -3979,7 +3980,7 @@ const GearRackAndPinionSlot = struct {
 /// SimMakeConstraintSettings of SimulationReference.cpp: the settings of a description (one reference owned by the
 /// caller), error.SceneNotSupported while the slot of the kind is a stub
 fn makeConstraintSettings(allocator: Allocator, c: *const SimConstraint) !Ref(ConstraintSettings) {
-    var settings = switch (@as(ConstraintKind, @enumFromInt(c.kind))) {
+    var settings = switch (@as(ConstraintKind, @fromBackingInt(@intCast(c.kind)))) {
         .fixed, .point => try FixedPointSlot.makeSettings(allocator, c),
         .distance, .pulley => try DistancePulleySlot.makeSettings(allocator, c),
         .hinge => try HingeSlot.makeSettings(allocator, c),
@@ -4034,7 +4035,7 @@ fn checkConstraintDescriptions(allocator: Allocator, entry: *const SceneEntry, b
     var jolt_bytes: std.ArrayList(u8) = .empty;
     defer jolt_bytes.deinit(allocator);
     for (builder.constraints.items, 0..) |*c, index| {
-        const kind: ConstraintKind = @enumFromInt(c.kind);
+        const kind: ConstraintKind = @fromBackingInt(@intCast(c.kind));
         if (!kind.isPorted()) {
             std.debug.print("SimulationParity: scene {s} creates {t} constraints, whose Zolt class is still a stub, but its blocker .{t} is supported (declare the Blocker of the kind)\n", .{ entry.name, kind, entry.blocked_by });
             return error.TestUnexpectedResult;
@@ -4433,13 +4434,13 @@ const CharacterSlot = struct {
         const lock: zolt.Character.LockOptions = .{ .lock_bodies = lock_bodies };
         const activation: zolt.Character.ActivationOptions = .{ .activation = if (op.activation == 0) .activate else .dont_activate, .lock_bodies = lock_bodies };
         const c = try character(world, op.index);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .character_add_to_physics_system => try c.addToPhysicsSystem(activation),
             .character_remove_from_physics_system => c.removeFromPhysicsSystem(lock),
             .character_activate => c.activate(lock),
             .character_post_simulation => {
                 c.postSimulation(f[0], lock);
-                return @bitCast(@intFromEnum(c.base.getGroundState()));
+                return @bitCast(@backingInt(c.base.getGroundState()));
             },
             .character_set_linear_and_angular_velocity => c.setLinearAndAngularVelocity(load3(f[0..3]), load3(f[3..6]), lock),
             .character_set_linear_velocity => c.setLinearVelocity(load3(f[0..3]), lock),
@@ -4482,17 +4483,17 @@ const CharacterSlot = struct {
                 return collector.finish();
             },
 
-            .character_expect_ground_state => return @bitCast(@intFromEnum(c.base.getGroundState())), // Changes nothing, the driver checks the result
+            .character_expect_ground_state => return @bitCast(@backingInt(c.base.getGroundState())), // Changes nothing, the driver checks the result
             .character_expect_body_state => {}, // Changes nothing, the driver checks the BodyState bits
             .character_expect_value => return switch (i[0]) { // Changes nothing, the driver checks the result
-                @intFromEnum(SimScenes.CharacterValue.shape) => shapeIndex(world, c.base.getShape()),
-                @intFromEnum(SimScenes.CharacterValue.body_shape) => blk: {
+                @backingInt(SimScenes.CharacterValue.shape) => shapeIndex(world, c.base.getShape()),
+                @backingInt(SimScenes.CharacterValue.body_shape) => blk: {
                     var body_shape = world.system.getBodyInterface().getShape(c.getBodyID());
                     defer body_shape.deinit();
                     break :blk shapeIndex(world, body_shape.get());
                 },
-                @intFromEnum(SimScenes.CharacterValue.layer) => @as(u32, c.getLayer()),
-                @intFromEnum(SimScenes.CharacterValue.ground_body_is) => @intFromBool(c.base.getGroundBodyID().eql(world.getHandle(op.body))),
+                @backingInt(SimScenes.CharacterValue.layer) => @as(u32, c.getLayer()),
+                @backingInt(SimScenes.CharacterValue.ground_body_is) => @intFromBool(c.base.getGroundBodyID().eql(world.getHandle(op.body))),
                 else => error.SceneError,
             },
 
@@ -4694,7 +4695,7 @@ const CharacterVirtualSlot = struct {
 
         /// A contact record (ContactRecord of the .cpp)
         fn contactRecord(kind: RecordKind, character: *const CharacterVirtual, contact: *const CharacterContact, settings_in: u32, result: u32) SimRecord {
-            const flag_bits = CharacterRecords.contactFlags(@intFromEnum(contact.motion_type_b), contact.is_sensor_b, contact.had_collision, contact.was_discarded, contact.can_push_character, contact.is_back_facing_contact, contact.character_b != null);
+            const flag_bits = CharacterRecords.contactFlags(@backingInt(contact.motion_type_b), contact.is_sensor_b, contact.had_collision, contact.was_discarded, contact.can_push_character, contact.is_back_facing_contact, contact.character_b != null);
             const p = contact.position;
             const v = contact.linear_velocity;
             const n = contact.surface_normal;
@@ -4920,7 +4921,7 @@ const CharacterVirtualSlot = struct {
         settings.mass = d.mass;
         settings.max_strength = d.max_strength;
         settings.shape_offset = load3(&d.shape_offset);
-        settings.back_face_mode = @enumFromInt(d.back_face_mode);
+        settings.back_face_mode = @fromBackingInt(@intCast(d.back_face_mode));
         settings.predictive_contact_distance = d.predictive_contact_distance;
         settings.max_collision_iterations = d.max_collision_iterations;
         settings.max_constraint_iterations = d.max_constraint_iterations;
@@ -4956,7 +4957,7 @@ const CharacterVirtualSlot = struct {
 
         const c = try getCharacter(world, op.index);
         var filters = Filters.init(world, op, c.getInnerBodyID());
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .cv_destroy => {
                 const storage = &world.phase7.character_virtuals;
                 if (storage.groups_initialized) {
@@ -5029,7 +5030,7 @@ const CharacterVirtualSlot = struct {
                 h.value(s.mass);
                 h.value(s.max_strength);
                 h.vec3(s.shape_offset);
-                h.value(@as(u32, @intFromEnum(s.back_face_mode)));
+                h.value(@as(u32, @backingInt(s.back_face_mode)));
                 h.value(s.predictive_contact_distance);
                 h.value(s.max_collision_iterations);
                 h.value(s.max_constraint_iterations);
@@ -5049,7 +5050,7 @@ const CharacterVirtualSlot = struct {
                 const other = try getCharacter(world, i[0]);
                 return @as(u32, @intFromBool(c.hasCollidedWithCharacterID(other.getID()))) | (@as(u32, @intFromBool(c.hasCollidedWithCharacter(other))) << 1);
             },
-            .cv_expect_ground_state => return @bitCast(@intFromEnum(c.base.getGroundState())), // Changes nothing, the driver checks the result
+            .cv_expect_ground_state => return @bitCast(@backingInt(c.base.getGroundState())), // Changes nothing, the driver checks the result
             .cv_save_restore_state => {
                 var recorder = StateRecorderImpl.init(world.allocator);
                 defer recorder.deinit();
@@ -5218,7 +5219,7 @@ const CharacterVirtualSlot = struct {
                 try w.vec3(contact.surface_normal);
                 try w.value(contact.distance);
                 try w.value(contact.fraction);
-                try w.value(@as(u32, @intFromEnum(contact.motion_type_b)));
+                try w.value(@as(u32, @backingInt(contact.motion_type_b)));
                 try w.boolean(contact.is_sensor_b);
                 try w.boolean(contact.character_b != null);
                 try w.value(contact.user_data);
@@ -5462,7 +5463,7 @@ const RagdollSlot = struct {
         const lock = i[3] == 0;
 
         const rag = try ragdoll(world, op);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .ragdoll_add_to_physics_system => try rag.addToPhysicsSystem(activation, .{ .lock_bodies = lock }),
             .ragdoll_remove_from_physics_system => try rag.removeFromPhysicsSystem(.{ .lock_bodies = lock }),
             .ragdoll_activate => rag.activate(.{ .lock_bodies = lock }),
@@ -5602,7 +5603,7 @@ const RagdollSlot = struct {
             for (0..r.getConstraintCount()) |c| {
                 const constraint = r.getConstraint(c);
                 try w.begin(.ragdoll_constraint, handle, @intCast(c));
-                try w.value(@as(u32, @intFromEnum(constraint.base.getSubType())));
+                try w.value(@as(u32, @backingInt(constraint.base.getSubType())));
                 try w.value(constraint.base.getConstraintPriority());
                 try w.boolean(constraint.base.getEnabled());
                 try w.boolean(constraint.base.isActive());
@@ -5813,7 +5814,7 @@ const VehicleSlot = struct {
 
     /// SimFillTransmission (the ratios are replaced when the description has them)
     fn fillTransmission(allocator: Allocator, scene: *const SimSceneDesc, d: *const SimVehicleTransmission, transmission_settings: *VehicleTransmissionSettings) !void {
-        transmission_settings.mode = @enumFromInt(@as(u8, @truncate(d.mode))); // ETransmissionMode(uint32): a uint8 enum
+        transmission_settings.mode = @fromBackingInt(@intCast(@as(u8, @truncate(d.mode)))); // ETransmissionMode(uint32): a uint8 enum
         if (d.gear_ratios != invalid_handle)
             try loadFloats(allocator, scene, d.gear_ratios, d.num_gear_ratios, &transmission_settings.gear_ratios);
         if (d.reverse_gear_ratios != invalid_handle)
@@ -5889,7 +5890,7 @@ const VehicleSlot = struct {
         s.suspension_min_length = w.suspension_min_length;
         s.suspension_max_length = w.suspension_max_length;
         s.suspension_preload_length = w.suspension_preload_length;
-        s.suspension_spring.mode = @enumFromInt(@as(u8, @truncate(w.suspension_spring_mode))); // ESpringMode: a uint8 enum
+        s.suspension_spring.mode = @fromBackingInt(@intCast(@as(u8, @truncate(w.suspension_spring_mode)))); // ESpringMode: a uint8 enum
         s.suspension_spring.frequency = w.suspension_frequency;
         s.suspension_spring.damping = w.suspension_damping;
         s.radius = w.radius;
@@ -5900,7 +5901,7 @@ const VehicleSlot = struct {
     /// The new wheel settings of a description (SimMakeWheelSettings, no reference yet): WheelSettingsWV here,
     /// WheelSettingsTV through the hook of the vehicle variants
     fn makeWheelSettings(allocator: Allocator, scene: *const SimSceneDesc, w: *const SimVehicleWheel) !*WheelSettings {
-        if (w.kind != @intFromEnum(VehicleWheelKind.wv))
+        if (w.kind != @backingInt(VehicleWheelKind.wv))
             return TrackedVehicleSlot.makeWheelSettings(allocator, scene, w);
         const wv = try WheelSettingsWV.create(allocator);
         errdefer {
@@ -6145,7 +6146,7 @@ const VehicleSlot = struct {
         const f = &op.f;
         const v = try getVehicle(world, op.index);
         const c = v.get();
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .vehicle_remove => {
                 world.system.removeStepListener(c.stepListener());
                 world.system.removeConstraint(&c.base);
@@ -6247,7 +6248,7 @@ const VehicleSlot = struct {
             .vehicle_transmission_set => (try transmissionOf(v)).set(@bitCast(i[0]), f[0]),
             .vehicle_transmission_set_settings => {
                 const transmission = try transmissionOf(v);
-                transmission.base.mode = @enumFromInt(@as(u8, @truncate(i[0])));
+                transmission.base.mode = @fromBackingInt(@intCast(@as(u8, @truncate(i[0]))));
                 transmission.base.switch_time = f[0];
                 transmission.base.clutch_release_time = f[1];
                 transmission.base.switch_latency = f[2];
@@ -6346,7 +6347,7 @@ const VehicleSlot = struct {
         try w.boolean(transmission.isSwitchingGear());
         try w.value(transmission.getCurrentRatio());
         try w.boolean(transmission.allowSleep());
-        try w.value(@as(u32, @intFromEnum(transmission.base.mode)));
+        try w.value(@as(u32, @backingInt(transmission.base.mode)));
         w.end();
     }
 
@@ -6604,7 +6605,7 @@ const VehicleSlot = struct {
                 const w = &scene.vehicle_wheels[v.first_wheel + item];
                 var s = Ref(WheelSettings).init(if (restore_from == null)
                     try makeWheelSettings(allocator, scene, w)
-                else if (w.kind == @intFromEnum(VehicleWheelKind.wv))
+                else if (w.kind == @backingInt(VehicleWheelKind.wv))
                     &(try WheelSettingsWV.create(allocator)).base
                 else
                     try TrackedVehicleSlot.makeWheelSettings(allocator, scene, &SimVehicleWheel.defaults(.tv)));
@@ -6647,7 +6648,7 @@ const VehicleSlot = struct {
                 try saveInto(allocator, &s, out);
             },
             .track => {
-                if (v.controller != @intFromEnum(VehicleControllerKind.tracked) or item >= 2)
+                if (v.controller != @backingInt(VehicleControllerKind.tracked) or item >= 2)
                     return false;
                 var s: VehicleTrackSettings = .{}; // mDrivenWheel: 0 (uninitialized in Jolt)
                 defer s.deinit(allocator);
@@ -6661,7 +6662,7 @@ const VehicleSlot = struct {
                 try saveInto(allocator, &s, out);
             },
             .differential => {
-                if (v.controller == @intFromEnum(VehicleControllerKind.tracked) or item >= v.num_differentials)
+                if (v.controller == @backingInt(VehicleControllerKind.tracked) or item >= v.num_differentials)
                     return false;
                 var s: VehicleDifferentialSettings = .{};
                 if (restore_from) |bytes| {
@@ -6759,7 +6760,7 @@ const TrackedVehicleSlot = struct {
             return error.SceneError;
         }
         const c = controller(v);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .tracked_set_driver_input => c.setDriverInput(f[0], f[1], f[2], f[3]),
             .tracked_set_forward_input => c.setForwardInput(f[0]),
             .tracked_set_left_ratio => c.setLeftRatio(f[0]),
@@ -6875,7 +6876,7 @@ const MotorcycleSlot = struct {
             return error.SceneError;
         }
         const c = controller(v);
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .motorcycle_enable_lean_controller => c.enableLeanController(op.i[0] != 0),
             .motorcycle_enable_lean_steering_limit => c.enableLeanSteeringLimit(op.i[0] != 0),
             .motorcycle_set_lean_spring_constant => c.setLeanSpringConstant(f[0]),
@@ -6971,7 +6972,7 @@ const CharacterRecords = struct {
     pub fn contact(kind: RecordKind, character_id: u32, body_b: BodyID, character_id_b: u32, sub_shape_id_b: SubShapeID, contact_normal: Vec3, distance: f32, fraction: f32, flags: u32, settings_in: u32, hash: u32, result: u32) SimRecord {
         const n = vec3Bits(contact_normal);
         return .{
-            .kind = @intFromEnum(kind),
+            .kind = @backingInt(kind),
             .ids = .{ character_id, body_b.getIndexAndSequenceNumber(), character_id_b, sub_shape_id_b.getValue() },
             .data = .{ n[0], n[1], n[2], floatBits(distance), floatBits(fraction), flags | (settings_in << 16), hash, result },
         };
@@ -6979,7 +6980,7 @@ const CharacterRecords = struct {
 
     /// OnContactRemoved (body_id2, invalid character ID) / OnCharacterContactRemoved (invalid BodyID, character_id2)
     pub fn removed(kind: RecordKind, character_id: u32, body_id2: BodyID, character_id2: u32, sub_shape_id2: SubShapeID) SimRecord {
-        return .{ .kind = @intFromEnum(kind), .ids = .{ character_id, body_id2.getIndexAndSequenceNumber(), character_id2, sub_shape_id2.getValue() } };
+        return .{ .kind = @backingInt(kind), .ids = .{ character_id, body_id2.getIndexAndSequenceNumber(), character_id2, sub_shape_id2.getValue() } };
     }
 
     /// OnContactSolve (body_id2, invalid character ID) / OnCharacterContactSolve (invalid BodyID, the other character's
@@ -6992,7 +6993,7 @@ const CharacterRecords = struct {
         h = hashVec3(h, contact_velocity);
         h = SimScenes.hashBytes(h, std.mem.asBytes(&material_hash));
         return .{
-            .kind = @intFromEnum(kind),
+            .kind = @backingInt(kind),
             .ids = .{ character_id, body_id2.getIndexAndSequenceNumber(), character_id2, sub_shape_id2.getValue() },
             .data = .{ v_in[0], v_in[1], v_in[2], v_character[0], v_character[1], v_character[2], h, hashVec3(SimScenes.hash_seed, new_velocity_out) },
         };
@@ -7003,7 +7004,7 @@ const CharacterRecords = struct {
         const l = vec3Bits(linear_in);
         const a = vec3Bits(angular_in);
         return .{
-            .kind = @intFromEnum(RecordKind.character_adjust_body_velocity),
+            .kind = @backingInt(RecordKind.character_adjust_body_velocity),
             .ids = .{ character_id, body_id2.getIndexAndSequenceNumber(), 0, 0 },
             .data = .{ l[0], l[1], l[2], a[0], a[1], a[2], hashVec3(hashVec3(SimScenes.hash_seed, linear_out), angular_out), 0 },
         };
@@ -7022,7 +7023,7 @@ const VehicleRecords = struct {
     /// A record of a vehicle callback: `wheel_contacts` the bits of the wheels with HasContact(), `wheel_hash` from hashWheel
     pub fn record(kind: RecordKind, handle: u32, body_id: BodyID, context: *const PhysicsStepListenerContext, wheel_contacts: u32, wheel_hash: u32) SimRecord {
         return .{
-            .kind = @intFromEnum(kind),
+            .kind = @backingInt(kind),
             .ids = .{ handle, body_id.getIndexAndSequenceNumber(), 0, 0 },
             .data = .{ floatBits(context.delta_time), @intFromBool(context.is_first_step), @intFromBool(context.is_last_step), wheel_contacts, wheel_hash, 0, 0, 0 },
         };
@@ -7038,7 +7039,7 @@ fn checkPhase7Slots(entry: *const SceneEntry, builder: *const SceneBuilder) !voi
         try checkPhase7Slot(entry, "CharacterVirtual", Phase7Classes.characterVirtuals(), !@hasDecl(CharacterVirtualSlot, "is_stub"));
     if (builder.ragdolls.items.len > 0)
         try checkPhase7Slot(entry, "Ragdoll", Phase7Classes.ragdolls(), !@hasDecl(RagdollSlot, "is_stub"));
-    for (builder.vehicles.items) |*v| switch (@as(VehicleControllerKind, @enumFromInt(v.controller))) {
+    for (builder.vehicles.items) |*v| switch (@as(VehicleControllerKind, @fromBackingInt(@intCast(v.controller)))) {
         .wheeled => try checkPhase7Slot(entry, "wheeled vehicle", Phase7Classes.wheeledVehicles(), !@hasDecl(VehicleSlot, "is_stub")),
         .tracked => try checkPhase7Slot(entry, "tracked vehicle", Phase7Classes.trackedVehicles(), !@hasDecl(VehicleSlot, "is_stub") and !@hasDecl(TrackedVehicleSlot, "is_stub")),
         .motorcycle => try checkPhase7Slot(entry, "motorcycle", Phase7Classes.motorcycles(), !@hasDecl(VehicleSlot, "is_stub") and !@hasDecl(MotorcycleSlot, "is_stub")),
@@ -7165,7 +7166,7 @@ const SoftBodyListenerImpl = struct {
     }
 
     pub fn onSoftBodyContactValidate(self: *SoftBodyListenerImpl, soft_body: *const Body, other_body: *const Body, settings: *zolt.SoftBodyContactSettings) zolt.SoftBodyValidateResult {
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.soft_body_contact_validate) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.soft_body_contact_validate) };
         r.ids[0] = soft_body.getID().getIndexAndSequenceNumber();
         r.ids[1] = other_body.getID().getIndexAndSequenceNumber();
         r.data[0..4].* = settingsBits(settings);
@@ -7191,7 +7192,7 @@ const SoftBodyListenerImpl = struct {
         const vertices = manifold.getVertices();
 
         // The call
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.soft_body_contact_added) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.soft_body_contact_added) };
         var hash = SimScenes.hash_seed;
         var num_contacts: u32 = 0;
         for (vertices) |*v| {
@@ -7211,7 +7212,7 @@ const SoftBodyListenerImpl = struct {
                 if (manifold.hasContact(w) and manifold.getContactBodyID(w).eql(body_id)) break true;
             } else false;
             if (seen) continue;
-            var b: SimRecord = .{ .kind = @intFromEnum(RecordKind.soft_body_contact_body) };
+            var b: SimRecord = .{ .kind = @backingInt(RecordKind.soft_body_contact_body) };
             var body_hash = SimScenes.hash_seed;
             var count: u32 = 0;
             for (vertices[first..]) |*w| {
@@ -7229,7 +7230,7 @@ const SoftBodyListenerImpl = struct {
 
         // The sensor contacts (the order of the sensors depends on the broad phase: not recorded)
         for (0..manifold.getNumSensorContacts()) |i| {
-            var s: SimRecord = .{ .kind = @intFromEnum(RecordKind.soft_body_sensor_contact) };
+            var s: SimRecord = .{ .kind = @backingInt(RecordKind.soft_body_sensor_contact) };
             s.ids[0] = id;
             s.ids[1] = manifold.getSensorContactBodyID(@intCast(i)).getIndexAndSequenceNumber();
             self.recorder.add(s);
@@ -7245,9 +7246,9 @@ const SoftBodySlot = struct {
     /// SimMakeSoftBodySettings of SimulationReference.cpp: the shared settings of a SimSoftBodySettings
     /// (SoftBodySettingsKind)
     fn makeSettings(allocator: Allocator, desc: *const SimSceneDesc, s: *const SimSoftBodySettings) !Ref(S) {
-        const attributes = [1]S.VertexAttributes{.init(s.compliance, s.shear_compliance, s.bend_compliance, .{ .lra_type = @enumFromInt(s.lra_type), .lra_max_distance_multiplier = s.lra_max_distance_multiplier })};
-        const bend_type: S.BendType = @enumFromInt(s.bend_type);
-        const kind: SimScenes.SoftBodySettingsKind = @enumFromInt(s.kind);
+        const attributes = [1]S.VertexAttributes{.init(s.compliance, s.shear_compliance, s.bend_compliance, .{ .lra_type = @fromBackingInt(@intCast(s.lra_type)), .lra_max_distance_multiplier = s.lra_max_distance_multiplier })};
+        const bend_type: S.BendType = @fromBackingInt(@intCast(s.bend_type));
+        const kind: SimScenes.SoftBodySettingsKind = @fromBackingInt(@intCast(s.kind));
         if (kind == .cube)
             return S.createCube(allocator, s.count_x, s.spacing);
 
@@ -7499,7 +7500,7 @@ const SoftBodySlot = struct {
         const allocator = zw.allocator;
         const bi = zw.system.getBodyInterfaceMut();
         const activation: Activation = if (op.activation == 0) .activate else .dont_activate;
-        const kind: OpKind = @enumFromInt(op.kind);
+        const kind: OpKind = @fromBackingInt(@intCast(op.kind));
         const i = &op.i;
         const f = &op.f;
 
@@ -7523,7 +7524,7 @@ const SoftBodySlot = struct {
                 return new_id.getIndexAndSequenceNumber();
             },
             .set_soft_body_contact_listener => {
-                zw.soft_body.listener.mode = @enumFromInt(op.index);
+                zw.soft_body.listener.mode = @fromBackingInt(@intCast(op.index));
                 zw.system.setSoftBodyContactListener(if (op.index == 0) null else .init(&zw.soft_body.listener));
                 return 0;
             },
@@ -7621,7 +7622,7 @@ fn checkSoftBodySettings(allocator: Allocator, name: []const u8, builder: *const
         if (wrapper.isFailed()) return error.OutOfMemory;
         try CppWorld.softBodySettingsBytes(allocator, &desc, @intCast(i), &jolt_bytes);
         if (std.mem.indexOfDiff(u8, out.written(), jolt_bytes.items)) |first| {
-            std.debug.print("SimulationParity: scene {s}, soft body settings description {d} ({t}): the Zolt settings differ from SimMakeSoftBodySettings at byte {d} (zolt {d} bytes, jolt {d} bytes)\n", .{ name, i, @as(SimScenes.SoftBodySettingsKind, @enumFromInt(s.kind)), first, out.written().len, jolt_bytes.items.len });
+            std.debug.print("SimulationParity: scene {s}, soft body settings description {d} ({t}): the Zolt settings differ from SimMakeSoftBodySettings at byte {d} (zolt {d} bytes, jolt {d} bytes)\n", .{ name, i, @as(SimScenes.SoftBodySettingsKind, @fromBackingInt(@intCast(s.kind))), first, out.written().len, jolt_bytes.items.len });
             return error.TestUnexpectedResult;
         }
     }
@@ -7657,9 +7658,9 @@ fn checkSoftBodyRecords(allocator: Allocator, entry: *const SceneEntry, update: 
     defer counts.deinit(allocator);
     for (records) |r| {
         const index: usize = switch (r.kind) {
-            @intFromEnum(RecordKind.soft_body_contact_added) => 0,
-            @intFromEnum(RecordKind.soft_body_contact_body) => 2,
-            @intFromEnum(RecordKind.soft_body_sensor_contact) => 3,
+            @backingInt(RecordKind.soft_body_contact_added) => 0,
+            @backingInt(RecordKind.soft_body_contact_body) => 2,
+            @backingInt(RecordKind.soft_body_sensor_contact) => 3,
             else => continue,
         };
         const entry_value = try counts.getOrPutValue(allocator, r.ids[0], @splat(0));
@@ -7781,9 +7782,9 @@ fn runEntry(entry: *const SceneEntry) !void {
     const expect = entry.expect;
     const records = &stats[0].records;
     if (expect.contacts or entry.blocked_by == .contacts or entry.blocked_by == .ccd_hits)
-        try expectReached(entry, "contacts", records[@intFromEnum(RecordKind.contact_added)] > 0);
-    if (expect.removed) try expectReached(entry, "removed contacts", records[@intFromEnum(RecordKind.contact_removed)] > 0);
-    if (expect.validated) try expectReached(entry, "OnContactValidate", records[@intFromEnum(RecordKind.contact_validate)] > 0);
+        try expectReached(entry, "contacts", records[@backingInt(RecordKind.contact_added)] > 0);
+    if (expect.removed) try expectReached(entry, "removed contacts", records[@backingInt(RecordKind.contact_removed)] > 0);
+    if (expect.validated) try expectReached(entry, "OnContactValidate", records[@backingInt(RecordKind.contact_validate)] > 0);
     if (expect.sleeping) try expectReached(entry, "sleeping bodies", stats[0].updates_with_sleeping_bodies > 0);
     var num_spawned_jobs: u32 = 0;
     var num_large_island_deactivations: u32 = 0;
@@ -7831,8 +7832,8 @@ fn runEntry(entry: *const SceneEntry) !void {
             try std.testing.expect(s.num_job_failures > 0);
         }
         // The update watchdog watched every update of both sides
-        try std.testing.expect(s.num_watched_updates[@intFromEnum(UpdateSide.zolt)] >= builder.num_updates);
-        try std.testing.expect(s.num_watched_updates[@intFromEnum(UpdateSide.cpp)] >= builder.num_updates);
+        try std.testing.expect(s.num_watched_updates[@backingInt(UpdateSide.zolt)] >= builder.num_updates);
+        try std.testing.expect(s.num_watched_updates[@backingInt(UpdateSide.cpp)] >= builder.num_updates);
     }
 
     if (entry.creation_sweep)
@@ -7868,7 +7869,7 @@ fn observeSpawnedJobs(allocator: Allocator, entry: *const SceneEntry, builder: *
             watchdog.update.store(@intCast(update), .monotonic);
             while (op_index < builder.ops.items.len and builder.ops.items[op_index].update == update) : (op_index += 1) {
                 const op = &builder.ops.items[op_index];
-                switch (@as(OpKind, @enumFromInt(op.kind))) {
+                switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
                     .set_update => {
                         delta_time = op.f[0];
                         collision_steps = op.count;
@@ -8296,7 +8297,7 @@ fn markCharacterArrows(log: []const u8, reached: *std.EnumSet(DrawBranch)) void 
         const size = ParityRenderer.recordSize(log[offset..]) orelse return;
         const record = log[offset..][0..size];
         offset += size;
-        if (record[0] != @intFromEnum(ParityRenderer.LogOp.draw_line)) {
+        if (record[0] != @backingInt(ParityRenderer.LogOp.draw_line)) {
             num_lines = 0;
             previous_color = null;
             continue;
@@ -8481,7 +8482,7 @@ test "SimScenes struct layout matches SimulationReference.cpp" {
 /// A random constraint description of `kind` (valid enum values, any floats; Gear / RackAndPinion with SetRatio when
 /// `use_set_ratio`)
 fn randomConstraintDescription(b: *SceneBuilder, kind: ConstraintKind, use_set_ratio: bool) SimConstraint {
-    var c: SimConstraint = .{ .kind = @intFromEnum(kind), .body1 = b.index(4), .body2 = b.index(4) };
+    var c: SimConstraint = .{ .kind = @backingInt(kind), .body1 = b.index(4), .body2 = b.index(4) };
     c.enabled = b.index(2);
     c.constraint_priority = b.next();
     c.num_velocity_steps_override = b.index(256);
@@ -8531,8 +8532,8 @@ test "SimScenes constraint descriptions are ConstraintsParity's" {
     defer cs_bytes.deinit(allocator);
     var num_zolt: u32 = 0;
     for (0..200) |iteration| {
-        inline for (@typeInfo(ConstraintKind).@"enum".fields) |field| {
-            const kind: ConstraintKind = @enumFromInt(field.value);
+        inline for (Reflection.enumFields(ConstraintKind)) |field| {
+            const kind: ConstraintKind = @fromBackingInt(@intCast(field.value));
             const use_set_ratio = (kind == .gear or kind == .rack_and_pinion) and iteration % 2 == 1;
             const c = randomConstraintDescription(&b, kind, use_set_ratio);
             try cppSettingsBytes(allocator, &c, &sim_bytes);
@@ -8569,9 +8570,9 @@ test "SimScenes Desc.defaults are the defaults of Jolt's constraint settings" {
     for (std.enums.values(ConstraintKind)) |kind| {
         const c = SimScenes.Desc.defaults(kind);
         try cppSettingsBytes(allocator, &c, &desc_bytes);
-        const size = jolt.jolt_sim_default_constraint_settings_save(@intFromEnum(kind), default_bytes.items.ptr, 0);
+        const size = jolt.jolt_sim_default_constraint_settings_save(@backingInt(kind), default_bytes.items.ptr, 0);
         try default_bytes.resize(allocator, size);
-        _ = jolt.jolt_sim_default_constraint_settings_save(@intFromEnum(kind), default_bytes.items.ptr, size);
+        _ = jolt.jolt_sim_default_constraint_settings_save(@backingInt(kind), default_bytes.items.ptr, size);
         std.testing.expectEqualSlices(u8, default_bytes.items, desc_bytes.items) catch |err| {
             std.debug.print("SimScenes.Desc.defaults({t}) is not Jolt's default\n", .{kind});
             return err;
@@ -8716,7 +8717,7 @@ test "SimScenes Phase 7 struct layout matches SimulationReference.cpp" {
 
 /// Compare two extern structs field by field (the bytes of the values, not the padding)
 fn expectEqualFields(comptime T: type, expected: T, actual: T) !void {
-    inline for (@typeInfo(T).@"struct".fields) |field| {
+    inline for (Reflection.structFields(T)) |field| {
         const e = @field(expected, field.name);
         const a = @field(actual, field.name);
         switch (@typeInfo(field.type)) {
@@ -8751,7 +8752,7 @@ test "SimScenes Phase 7 description defaults are Jolt's" {
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&extended_update), std.mem.asBytes(&zolt_extended_update));
     for (std.enums.values(VehicleControllerKind)) |kind| {
         var vehicle: SimScenes.SimVehicle = undefined;
-        jolt.jolt_sim_default_vehicle(@intFromEnum(kind), &vehicle);
+        jolt.jolt_sim_default_vehicle(@backingInt(kind), &vehicle);
         expectEqualFields(SimScenes.SimVehicle, SimScenes.SimVehicle.defaults(kind), vehicle) catch |err| {
             std.debug.print("SimVehicle.defaults({t}) is not Jolt's default\n", .{kind});
             return err;
@@ -8759,7 +8760,7 @@ test "SimScenes Phase 7 description defaults are Jolt's" {
     }
     for (std.enums.values(SimScenes.VehicleWheelKind)) |kind| {
         var wheel: SimScenes.SimVehicleWheel = undefined;
-        jolt.jolt_sim_default_vehicle_wheel(@intFromEnum(kind), &wheel);
+        jolt.jolt_sim_default_vehicle_wheel(@backingInt(kind), &wheel);
         expectEqualFields(SimScenes.SimVehicleWheel, SimScenes.SimVehicleWheel.defaults(kind), wheel) catch |err| {
             std.debug.print("SimVehicleWheel.defaults({t}) is not Jolt's default\n", .{kind});
             return err;
@@ -8816,9 +8817,9 @@ test "SimulationParity a character record that cannot be stored fails the operat
     defer world.destroy();
     var failing: std.testing.FailingAllocator = .init(allocator, .{ .fail_index = 0 });
     world.character_recorder.allocator = failing.allocator();
-    world.character_recorder.add(.{ .kind = @intFromEnum(RecordKind.character_contact_added) });
+    world.character_recorder.add(.{ .kind = @backingInt(RecordKind.character_contact_added) });
     world.character_recorder.allocator = allocator;
-    const op: SimOp = .{ .update = 0, .kind = @intFromEnum(OpKind.set_gravity), .f = .{ 0, -9.81, 0 } ++ @as([13]f32, @splat(0)) };
+    const op: SimOp = .{ .update = 0, .kind = @backingInt(OpKind.set_gravity), .f = .{ 0, -9.81, 0 } ++ @as([13]f32, @splat(0)) };
     try std.testing.expectError(error.OutOfMemory, world.applyOp(&op));
 }
 
@@ -8907,7 +8908,7 @@ test "SimulationParity Phase 7 record helpers" {
     const solve = CharacterRecords.solve(.character_contact_solve, 1, .invalid, 0xffffffff, .empty, RVec3.init(1, 0, 0), v, v, 5, v, v, v);
     try std.testing.expectEqual(solve.data[7], CharacterRecords.hashVec3(SimScenes.hash_seed, v));
     const adjust = CharacterRecords.adjustBodyVelocity(1, .invalid, v, v, v, v);
-    try std.testing.expectEqual(@as(u32, @intFromEnum(RecordKind.character_adjust_body_velocity)), adjust.kind);
+    try std.testing.expectEqual(@as(u32, @backingInt(RecordKind.character_adjust_body_velocity)), adjust.kind);
     const context: PhysicsStepListenerContext = .{ .delta_time = 0.5, .is_first_step = true, .is_last_step = false, .physics_system = undefined };
     const record = VehicleRecords.record(.vehicle_post_step, 3, .invalid, &context, 0b101, VehicleRecords.hashWheel(SimScenes.hash_seed, 0.4, 2, 0));
     try std.testing.expectEqual([8]u32{ 0x3f000000, 1, 0, 0b101, record.data[4], 0, 0, 0 }, record.data);
@@ -8952,7 +8953,7 @@ test "SimulationParity object state decoder" {
     defer allocator.free(copy);
     var target: ?*const ObjectValue = null;
     for (layout.values.items) |*value| {
-        if (value.header.field == @intFromEnum(ObjectField.cv_active_contact) and std.mem.eql(u8, value.name, "contact_normal") and value.index == 1)
+        if (value.header.field == @backingInt(ObjectField.cv_active_contact) and std.mem.eql(u8, value.name, "contact_normal") and value.index == 1)
             target = value;
     }
     copy[target.?.offset] ^= 1;
@@ -8964,7 +8965,7 @@ test "SimulationParity object state decoder" {
     @memcpy(copy, bytes.items);
     var save_state: ?*const ObjectValue = null;
     for (layout.values.items) |*value| {
-        if (value.header.field == @intFromEnum(ObjectField.character_save_state) and std.mem.eql(u8, value.name, "ground_state"))
+        if (value.header.field == @backingInt(ObjectField.character_save_state) and std.mem.eql(u8, value.name, "ground_state"))
             save_state = value;
     }
     copy[save_state.?.offset] ^= 2;
@@ -9036,7 +9037,7 @@ test "SimulationParity state decoder: soft bodies" {
     for (0..3) |update| {
         for (builder.ops.items) |*op| {
             if (op.update != update) continue;
-            switch (@as(OpKind, @enumFromInt(op.kind))) {
+            switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
                 .set_update, .snapshot, .restore_cross => {},
                 else => _ = cw.applyOp(op),
             }
@@ -9124,12 +9125,12 @@ test "SimulationParity soft body listener records" {
     listener.onSoftBodyContactAdded(&soft_body, &manifold);
     const records = recorder.records.items;
     try std.testing.expectEqual(@as(usize, 4), records.len);
-    try std.testing.expectEqual(@as(u32, @intFromEnum(RecordKind.soft_body_contact_added)), records[0].kind);
+    try std.testing.expectEqual(@as(u32, @backingInt(RecordKind.soft_body_contact_added)), records[0].kind);
     try std.testing.expectEqualSlices(u32, &.{ 3, 4, 3, 1 }, &records[0].ids);
-    try std.testing.expectEqual(@as(u32, @intFromEnum(RecordKind.soft_body_contact_body)), records[1].kind);
+    try std.testing.expectEqual(@as(u32, @backingInt(RecordKind.soft_body_contact_body)), records[1].kind);
     try std.testing.expectEqualSlices(u32, &.{ 3, 9, 2, 0 }, &records[1].ids); // Vertices 0 and 3
     try std.testing.expectEqualSlices(u32, &.{ 3, 5, 1, 0 }, &records[2].ids); // The CCD contact of vertex 1
-    try std.testing.expectEqual(@as(u32, @intFromEnum(RecordKind.soft_body_sensor_contact)), records[3].kind);
+    try std.testing.expectEqual(@as(u32, @backingInt(RecordKind.soft_body_sensor_contact)), records[3].kind);
     try std.testing.expectEqualSlices(u32, &.{ 3, 11, 0, 0 }, &records[3].ids);
     // The hash of body 9 holds the local contact point (2, 1, z) and the normal (0, -1, 0) of vertex 0, then of vertex 3
     var expected_hash = SimScenes.hash_seed;
@@ -9149,7 +9150,7 @@ test "SimulationParity soft body listener records" {
         var settings: zolt.SoftBodyContactSettings = .{ .is_sensor = false };
         const result = listener.onSoftBodyContactValidate(&soft_body, &other_body, &settings);
         const r = recorder.records.items[0];
-        try std.testing.expectEqual(@as(u32, @intFromEnum(RecordKind.soft_body_contact_validate)), r.kind);
+        try std.testing.expectEqual(@as(u32, @backingInt(RecordKind.soft_body_contact_validate)), r.kind);
         try std.testing.expectEqualSlices(u32, &.{ 3, 9, @intFromBool(mode == .reject), 0 }, &r.ids);
         try std.testing.expectEqual(mode == .reject, result == .reject_contact);
         try std.testing.expectEqualSlices(u32, &.{ one, one, one, 0 }, r.data[0..4]);
@@ -9171,12 +9172,12 @@ test "SimulationParity soft body settings generators" {
     defer builder.deinit();
     for ([_]u32{ 0, 1 }) |optimize| {
         for ([_]u32{ 0, 1, 2 }) |variant| {
-            _ = try builder.softBodySettings(.{ .kind = @intFromEnum(K.cloth), .count_x = 5, .count_z = 4, .spacing = 0.25, .compliance = 1.0e-4, .shear_compliance = 2.0e-4, .bend_compliance = 1.0e-3, .lra_type = variant, .lra_max_distance_multiplier = 1.1, .bend_type = variant, .optimize = optimize, .kinematic = variant });
-            _ = try builder.softBodySettings(.{ .kind = @intFromEnum(K.sphere), .count_x = 5, .count_z = 7, .spacing = 0.6, .compliance = 1.0e-4, .bend_compliance = 1.0e-2, .bend_type = variant, .optimize = optimize });
+            _ = try builder.softBodySettings(.{ .kind = @backingInt(K.cloth), .count_x = 5, .count_z = 4, .spacing = 0.25, .compliance = 1.0e-4, .shear_compliance = 2.0e-4, .bend_compliance = 1.0e-3, .lra_type = variant, .lra_max_distance_multiplier = 1.1, .bend_type = variant, .optimize = optimize, .kinematic = variant });
+            _ = try builder.softBodySettings(.{ .kind = @backingInt(K.sphere), .count_x = 5, .count_z = 7, .spacing = 0.6, .compliance = 1.0e-4, .bend_compliance = 1.0e-2, .bend_type = variant, .optimize = optimize });
         }
-        _ = try builder.softBodySettings(.{ .kind = @intFromEnum(K.rod_chain), .count_x = 7, .spacing = 0.3, .height = 2, .compliance = 1.0e-5, .shear_compliance = 1.0e-3, .kinematic = optimize, .optimize = optimize });
-        _ = try builder.softBodySettings(.{ .kind = @intFromEnum(K.skinned_cloth), .count_x = 4, .count_z = 9, .count_extra = 4, .spacing = 0.15, .kinematic = 2, .skin_max_distance = 0.2, .back_stop_distance = 0.01, .back_stop_radius = 5, .optimize = optimize });
-        _ = try builder.explicitSoftBodySettings(.{ .kind = @intFromEnum(K.explicit), .compliance = 1.0e-3, .bend_type = 2, .lra_type = 2, .optimize = optimize }, &.{
+        _ = try builder.softBodySettings(.{ .kind = @backingInt(K.rod_chain), .count_x = 7, .spacing = 0.3, .height = 2, .compliance = 1.0e-5, .shear_compliance = 1.0e-3, .kinematic = optimize, .optimize = optimize });
+        _ = try builder.softBodySettings(.{ .kind = @backingInt(K.skinned_cloth), .count_x = 4, .count_z = 9, .count_extra = 4, .spacing = 0.15, .kinematic = 2, .skin_max_distance = 0.2, .back_stop_distance = 0.01, .back_stop_radius = 5, .optimize = optimize });
+        _ = try builder.explicitSoftBodySettings(.{ .kind = @backingInt(K.explicit), .compliance = 1.0e-3, .bend_type = 2, .lra_type = 2, .optimize = optimize }, &.{
             .{ 0, 0, 0, 0, 0, 0, 0 },
             .{ 1, 0, 0, 0, 1, 0, 1 },
             .{ 0, 0, 1, 0, 0, 0, 1 },
@@ -9184,7 +9185,7 @@ test "SimulationParity soft body settings generators" {
             .{ 0.5, 1, 0.5, 0, 0, 0, 1 },
         }, &.{ .{ 0, 1, 2 }, .{ 1, 3, 2 }, .{ 0, 4, 1 } }, &.{ .{ 0, 1, 2, 4 }, .{ 1, 3, 2, 4 } });
     }
-    _ = try builder.softBodySettings(.{ .kind = @intFromEnum(K.cube), .count_x = 3, .spacing = 0.5 });
+    _ = try builder.softBodySettings(.{ .kind = @backingInt(K.cube), .count_x = 3, .spacing = 0.5 });
     try checkSoftBodySettings(allocator, "(the generators test)", &builder);
 }
 
@@ -9201,13 +9202,13 @@ fn softBodyOpBits(ops: []const SimOp) u128 {
 test "SimScenes softBodyOpBits skips the other operations" {
     // A soft body scene may hold body, constraint, object and driver operations too.
     const ops = [_]SimOp{
-        .{ .update = 0, .kind = @intFromEnum(OpKind.create_body) },
-        .{ .update = 0, .kind = @intFromEnum(OpKind.create_soft_body) },
-        .{ .update = 0, .kind = @intFromEnum(OpKind.create_constraint_no_add) },
-        .{ .update = 1, .kind = @intFromEnum(OpKind.set_soft_body_contact_listener) },
-        .{ .update = 1, .kind = @intFromEnum(OpKind.motorcycle_set_lean_smoothing_factor) },
+        .{ .update = 0, .kind = @backingInt(OpKind.create_body) },
+        .{ .update = 0, .kind = @backingInt(OpKind.create_soft_body) },
+        .{ .update = 0, .kind = @backingInt(OpKind.create_constraint_no_add) },
+        .{ .update = 1, .kind = @backingInt(OpKind.set_soft_body_contact_listener) },
+        .{ .update = 1, .kind = @backingInt(OpKind.motorcycle_set_lean_smoothing_factor) },
     };
-    const expected = (@as(u128, 1) << @intFromEnum(OpKind.create_soft_body)) | (@as(u128, 1) << @intFromEnum(OpKind.set_soft_body_contact_listener));
+    const expected = (@as(u128, 1) << @backingInt(OpKind.create_soft_body)) | (@as(u128, 1) << @backingInt(OpKind.set_soft_body_contact_listener));
     try std.testing.expectEqual(expected, softBodyOpBits(&ops));
 }
 
@@ -9226,10 +9227,10 @@ test "SimScenes the soft body scenes use every soft body operation and record" {
         ops |= softBodyOpBits(builder.ops.items);
         records |= entry.expect.soft_body_records;
     }
-    for (@intFromEnum(OpKind.create_soft_body)..@intFromEnum(OpKind.set_soft_body_contact_listener) + 1) |k| {
+    for (@backingInt(OpKind.create_soft_body)..@backingInt(OpKind.set_soft_body_contact_listener) + 1) |k| {
         try std.testing.expect(SimScenes.isSoftBodyOp(@intCast(k)));
         if (ops & (@as(u128, 1) << @intCast(k)) == 0) {
-            std.debug.print("SimScenes: no soft body scene uses OpKind {t}\n", .{@as(OpKind, @enumFromInt(k))});
+            std.debug.print("SimScenes: no soft body scene uses OpKind {t}\n", .{@as(OpKind, @fromBackingInt(@intCast(k)))});
             return error.TestUnexpectedResult;
         }
     }
@@ -9257,7 +9258,7 @@ test "SimulationParity soft body creation, creation settings and skin flags" {
     var num_soft_bodies: u32 = 0;
     for (builder.ops.items) |*op| {
         if (op.update != 0) break;
-        const kind: OpKind = @enumFromInt(op.kind);
+        const kind: OpKind = @fromBackingInt(@intCast(op.kind));
         switch (kind) {
             .create_soft_body, .create_and_add_soft_body, .create_soft_body_no_add => num_soft_bodies += 1,
             .create_body, .set_soft_body_contact_listener => {},
@@ -9273,7 +9274,7 @@ test "SimulationParity soft body creation, creation settings and skin flags" {
     for (zw.handles.items, 0..) |id, handle| {
         const body = zw.system.body_manager.tryGetBody(id) orelse continue;
         if (!body.isSoftBody()) continue;
-        const op: SimOp = .{ .update = 0, .kind = @intFromEnum(OpKind.soft_body_creation_settings_hash), .body = @intCast(handle) };
+        const op: SimOp = .{ .update = 0, .kind = @backingInt(OpKind.soft_body_creation_settings_hash), .body = @intCast(handle) };
         try std.testing.expectEqual(cw.applyOp(&op), try zw.applyOp(&op));
         num_hashes += 1;
     }

@@ -546,7 +546,7 @@ test "DistanceConstraintSettings: defaults, binary state, restoreFromBinaryState
         var result = try testRestoreSettings(allocator, odd);
         defer result.deinit();
         const restored = virtual.downcast(DistanceConstraintSettings, virtual.downcast(TwoBodyConstraintSettings, result.getPtr().?));
-        try testing.expectEqual(@as(u8, 200), @intFromEnum(restored.limits_spring_settings.mode));
+        try testing.expectEqual(@as(u8, 200), @backingInt(restored.limits_spring_settings.mode));
         const resaved = try testSaveSettings(allocator, restored.asSettingsConst());
         defer allocator.free(resaved);
         try testing.expectEqualSlices(u8, odd, resaved);

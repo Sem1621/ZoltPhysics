@@ -68,6 +68,7 @@ const serializable_attribute = @import("../ObjectStream/SerializableAttribute.zi
 const SerializableAttribute = serializable_attribute.SerializableAttribute;
 const AttributeDecl = serializable_attribute.AttributeDecl;
 const TypeDeclarations = @import("../ObjectStream/TypeDeclarations.zig");
+const Reflection = @import("Reflection.zig");
 
 /// Light weight runtime type information system (compile time constants, see the file comment)
 pub const RTTI = struct {
@@ -408,15 +409,15 @@ fn buildBases(comptime T: type, comptime bases: []const type) []const RTTI.BaseC
 /// Base (SerializableObject) is always a flattened prefix
 fn baseOffsetOf(comptime T: type, comptime Base: type) usize {
     var found: ?usize = null;
-    for (@typeInfo(T).@"struct".fields) |field| {
+    for (Reflection.structFields(T)) |field| {
         if (field.type == Base) {
             if (found != null) @compileError(@typeName(T) ++ " has two fields of base class type " ++ @typeName(Base));
             found = @offsetOf(T, field.name);
         }
     }
     if (found) |offset| return offset;
-    const base_fields = @typeInfo(Base).@"struct".fields;
-    const fields = @typeInfo(T).@"struct".fields;
+    const base_fields = Reflection.structFields(Base);
+    const fields = Reflection.structFields(T);
     const is_prefix = fields.len >= base_fields.len and for (base_fields, fields[0..base_fields.len]) |b, f| {
         if (!std.mem.eql(u8, b.name, f.name) or b.type != f.type) break false;
     } else true;

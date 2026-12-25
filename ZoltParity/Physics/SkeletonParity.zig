@@ -42,6 +42,7 @@ const std = @import("std");
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
 const ParityHooks = @import("../ParityHooks.zig");
+const Reflection = zolt.Reflection;
 
 const Checker = fw.Checker;
 const Allocator = std.mem.Allocator;
@@ -613,7 +614,7 @@ fn zoltMapper(allocator: Allocator, desc: *const SkelMapperDesc, out: *SkelMappe
 /// Compare two result structs field by field (fw.sameValue: bits, NaNs are equal), report the fields that differ
 fn checkFields(checker: *Checker, iteration: usize, zolt_result: anytype, jolt_result: @TypeOf(zolt_result)) void {
     var equal = true;
-    inline for (@typeInfo(@TypeOf(zolt_result)).@"struct".fields) |field| {
+    inline for (Reflection.structFields(@TypeOf(zolt_result))) |field| {
         if (!fw.sameValue(@field(zolt_result, field.name), @field(jolt_result, field.name))) {
             if (checker.mismatches < 5)
                 std.debug.print("{s}: iteration {d}: {s} differs\n  zolt: {any}\n  jolt: {any}\n", .{ checker.name, iteration, field.name, @field(zolt_result, field.name), @field(jolt_result, field.name) });

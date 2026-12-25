@@ -64,7 +64,7 @@ const Script = struct {
     }
 
     fn add(self: *Script, allocator: Allocator, op: Op, key: u64, value: u64) !void {
-        try self.ops.append(allocator, @intFromEnum(op));
+        try self.ops.append(allocator, @backingInt(op));
         try self.keys.append(allocator, key);
         try self.values.append(allocator, value);
     }
@@ -304,7 +304,7 @@ fn runZolt(comptime Container: type, comptime Key: type, comptime Value: type, c
         const key: Key = @truncate(key_u64);
         const value: Value = @truncate(value_u64);
 
-        var op: Op = @enumFromInt(op_code);
+        var op: Op = @fromBackingInt(@intCast(op_code));
         if (!is_map and (op == .index or op == .try_emplace))
             op = .insert;
 
