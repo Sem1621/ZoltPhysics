@@ -16,6 +16,7 @@
 
 const std = @import("std");
 const Core = @import("../Core/Core.zig");
+const STLLocalAllocator = @import("../Core/STLLocalAllocator.zig").STLLocalAllocator;
 const UnorderedSet = @import("../Core/UnorderedSet.zig").UnorderedSet;
 const math = @import("../Math/Math.zig");
 const Vec3 = @import("../Math/Vec3.zig").Vec3;
@@ -232,6 +233,10 @@ pub const ConvexHullBuilder = struct {
     // Private typedefs
     const FullEdges = std.ArrayList(FullEdge);
 
+    /// Errors while a point is added. `initialize` turns BrokenHull into the result `degenerate` (Zolt only): the faces no
+    /// longer form one closed surface and the next step of the algorithm would not be defined.
+    const AddPointError = error{ OutOfMemory, BrokenHull };
+
     const Coplanar = struct {
         /// Index in positions
         position_idx: i32,
@@ -273,12 +278,17 @@ pub const ConvexHullBuilder = struct {
     /// Takes all positions as provided by the constructor and use them to build a hull
     /// Any points that are closer to the hull than tolerance will be discarded
     ///
-    /// Nearly degenerate point clouds (e.g. nearly colinear points or tiny clusters with a small tolerance) can violate
-    /// three of Jolt's asserts: `edges.size() >= 3` in AddPoint (all faces face the new point, the result is then
-    /// `too_few_faces`), `IsFacing` in FindEdge (a face no longer faces a point of its conflict list after its plane was
-    /// recalculated) and `normal_len > 0` in DetermineMaxError (a face with a zero normal survived). A Jolt build without
-    /// asserts continues and Zolt follows it bit for bit, so these three are only checked when `Core.enable_asserts`
-    /// (a plain `std.debug.assert` would be undefined behavior in ReleaseFast). With asserts enabled Zolt panics like Jolt.
+    /// Nearly degenerate point clouds (e.g. points that nearly lie in one plane or on one line, or tiny clusters with a
+    /// small tolerance) violate asserts of Jolt. A Jolt build with asserts stops there, a build without them continues.
+    /// Zolt has no asserts there, every build mode does the same:
+    /// - Where Jolt's release build is defined, Zolt follows it bit for bit: `edges.size() >= 3` in AddPoint (all faces face
+    ///   the new point, the result is then `too_few_faces`), `IsFacing` in FindEdge (a face no longer faces a point of its
+    ///   conflict list after its plane was recalculated), `normal_len > 0` in DetermineMaxError (a face with a zero normal
+    ///   survived) and the check of ValidateFace that the neighbours of a face are all different.
+    /// - Where the faces would stop being one closed surface, the result is `degenerate`, with an error message and without
+    ///   faces (UB41): the edges around the faces that a point sees are not one loop, a face would be merged with itself, or
+    ///   a face and its neighbour touch in a vertex between two edges that they share. Jolt's release build links edges that
+    ///   do not belong together, never returns, or frees an edge that another face still uses.
     /// @param max_vertices Max vertices to allow in the hull. Specify std.math.maxInt(i32) (INT_MAX) if there is no limit.
     /// @param tolerance Max distance that a point is allowed to be outside of the hull
     /// @return Status code that reports if the hull was created or not and the error message when building fails
@@ -490,7 +500,15 @@ pub const ConvexHullBuilder = struct {
             // Add the point to the hull
             var new_faces: Faces = .empty;
             defer new_faces.deinit(self.allocator);
-            try self.addPoint(face_with_furthest_point.?, furthest_point_idx, coplanar_tolerance_sq, &new_faces);
+            self.addPoint(face_with_furthest_point.?, furthest_point_idx, coplanar_tolerance_sq, &new_faces) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.BrokenHull => {
+                    // The faces are no hull (Zolt only), don't leave them to the caller
+                    self.freeFaces();
+                    self.coplanar_list.clearRetainingCapacity();
+                    return .{ .result = .degenerate, .error_message = "Hull is no longer closed after adding a point because the points are nearly coplanar" };
+                },
+            };
 
             // Redistribute points on conflict lists belonging to removed faces
             for (self.faces.items) |face| {
@@ -707,8 +725,8 @@ pub const ConvexHullBuilder = struct {
 
             for (self.faces.items) |f| {
                 // Check if point is on or in front of plane
+                // Jolt asserts normal_len > 0. A face with a zero normal has no plane: the distance is NaN and fails the test
                 const normal_len = f.normal.length();
-                if (Core.enable_asserts) assert(normal_len > 0.0); // Reachable with degenerate input, see `initialize`
                 const plane_dist = f.normal.dot(v.sub(f.centroid)) / normal_len;
                 if (plane_dist > -coplanar_slop_factor * coplanar_distance) {
                     // Check distance to the edges of this face
@@ -857,7 +875,7 @@ pub const ConvexHullBuilder = struct {
     }
 
     /// Add a new point to the convex hull
-    fn addPoint(self: *ConvexHullBuilder, facing_face: *Face, idx: i32, coplanar_tolerance_sq: f32, out_new_faces: *Faces) error{OutOfMemory}!void {
+    fn addPoint(self: *ConvexHullBuilder, facing_face: *Face, idx: i32, coplanar_tolerance_sq: f32, out_new_faces: *Faces) AddPointError!void {
         // Get position
         const pos = self.positionAt(idx);
 
@@ -867,8 +885,7 @@ pub const ConvexHullBuilder = struct {
         // Find edge of convex hull of faces that are not facing the new vertex
         var edges: FullEdges = .empty;
         defer edges.deinit(self.allocator);
-        try self.findEdge(facing_face, pos, &edges);
-        if (Core.enable_asserts) assert(edges.items.len >= 3); // Reachable with degenerate input, see `initialize`
+        try self.findEdge(facing_face, pos, &edges); // Jolt asserts that there are 3 or more edges, see `initialize`
 
         // Create new faces
         try out_new_faces.ensureTotalCapacity(self.allocator, edges.items.len);
@@ -1023,12 +1040,11 @@ pub const ConvexHullBuilder = struct {
 
     /// Given one face that faces vertex, find the edges of the faces that are not facing vertex.
     /// Will flag all those faces for removal.
-    fn findEdge(self: *const ConvexHullBuilder, facing_face: *Face, vertex: Vec3, out_edges: *FullEdges) error{OutOfMemory}!void {
+    fn findEdge(self: *const ConvexHullBuilder, facing_face: *Face, vertex: Vec3, out_edges: *FullEdges) AddPointError!void {
         // Assert that we were given an empty array
         assert(out_edges.items.len == 0);
 
-        // Should start with a facing face
-        if (Core.enable_asserts) assert(facing_face.isFacing(vertex)); // Reachable with degenerate input, see `initialize`
+        // Should start with a facing face (Jolt asserts it, see `initialize`)
 
         // Flag as removed
         facing_face.removed = true;
@@ -1039,18 +1055,25 @@ pub const ConvexHullBuilder = struct {
             /// Pointer to the current edge, the lowest bit is set for the first edge of the first face
             current_edge: usize,
         };
+        // Jolt's stack is an array of cMaxEdgeLength entries that only an assert guards: a point that sees a strip of more
+        // triangles writes past its end (UB40). In Zolt the entries beyond the array come from the heap.
         const max_edge_length = 128;
-        var stack: [max_edge_length]StackEntry = undefined;
-        var cur_stack_pos: i32 = 0;
+        var stack_memory = STLLocalAllocator(StackEntry, max_edge_length).init(self.allocator);
+        const stack_allocator = stack_memory.allocator();
+        var stack: std.ArrayList(StackEntry) = .empty;
+        defer stack.deinit(stack_allocator);
+        stack.ensureTotalCapacityPrecise(stack_allocator, max_edge_length) catch unreachable; // The local buffer
 
         comptime assert(@alignOf(Edge) >= 2); // Need lowest bit to indicate to tell if we completed the loop
 
         // Start with the face / edge provided
-        stack[0].first_edge = facing_face.first_edge.?;
-        stack[0].current_edge = @intFromPtr(facing_face.first_edge.?) | 1; // Set lowest bit of pointer to make it different from the first edge
+        stack.appendAssumeCapacity(.{
+            .first_edge = facing_face.first_edge.?,
+            .current_edge = @intFromPtr(facing_face.first_edge.?) | 1, // Set lowest bit of pointer to make it different from the first edge
+        });
 
         while (true) {
-            const cur_entry = &stack[@intCast(cur_stack_pos)];
+            const cur_entry = &stack.items[stack.items.len - 1];
 
             // Next edge
             const raw_e = cur_entry.current_edge;
@@ -1063,8 +1086,8 @@ pub const ConvexHullBuilder = struct {
                 unlinkFace(e.face);
 
                 // Pop from stack
-                cur_stack_pos -= 1;
-                if (cur_stack_pos < 0)
+                stack.items.len -= 1;
+                if (stack.items.len == 0)
                     break;
             } else {
                 // Visit neighbour face
@@ -1077,11 +1100,10 @@ pub const ConvexHullBuilder = struct {
                             n.removed = true;
 
                             // Add element to the stack of elements to visit
-                            cur_stack_pos += 1;
-                            assert(cur_stack_pos < max_edge_length);
-                            const new_entry = &stack[@intCast(cur_stack_pos)];
-                            new_entry.first_edge = ne;
-                            new_entry.current_edge = @intFromPtr(ne.next_edge.?); // We don't need to test this edge again since we came from it
+                            try stack.append(stack_allocator, .{
+                                .first_edge = ne,
+                                .current_edge = @intFromPtr(ne.next_edge.?), // We don't need to test this edge again since we came from it
+                            });
                         } else {
                             // Vertex behind, keep edge
                             try out_edges.append(self.allocator, .{
@@ -1095,16 +1117,17 @@ pub const ConvexHullBuilder = struct {
             }
         }
 
-        // Assert that we have a fully connected loop
-        if (Core.enable_asserts) {
-            const items = out_edges.items;
-            for (0..items.len) |i|
-                assert(items[i].end_idx == items[(i + 1) % items.len].start_idx);
+        // Check that we have a fully connected loop (Jolt asserts it). The faces that see the vertex can enclose one that
+        // does not when the points nearly lie in one plane, the edges are then two loops.
+        const items = out_edges.items;
+        for (0..items.len) |i| {
+            if (items[i].end_idx != items[(i + 1) % items.len].start_idx)
+                return error.BrokenHull;
         }
     }
 
     /// Merges the two faces that share edge into the face edge.face
-    fn mergeFaces(self: *ConvexHullBuilder, edge_to_remove: *Edge) error{OutOfMemory}!void {
+    fn mergeFaces(self: *ConvexHullBuilder, edge_to_remove: *Edge) AddPointError!void {
         // Get the face
         const face = edge_to_remove.face;
 
@@ -1116,8 +1139,10 @@ pub const ConvexHullBuilder = struct {
         const other_edge = edge_to_remove.neighbour_edge.?;
         const other_face = other_edge.face;
 
-        // Check if attempting to merge with self
-        assert(face != other_face);
+        // Check if attempting to merge with self (Jolt asserts that this does not happen). A face can enclose others after a
+        // merge, it then has an edge with itself on both sides and the loop below would never find other_edge.
+        if (face == other_face)
+            return error.BrokenHull;
 
         // Loop over the edges of the other face and make them belong to face
         var edge = other_edge.next_edge.?;
@@ -1162,7 +1187,7 @@ pub const ConvexHullBuilder = struct {
     }
 
     /// Merges face with a neighbour if it is degenerate (a sliver)
-    fn mergeDegenerateFace(self: *ConvexHullBuilder, face: *Face, affected_faces: *Faces) error{OutOfMemory}!void {
+    fn mergeDegenerateFace(self: *ConvexHullBuilder, face: *Face, affected_faces: *Faces) AddPointError!void {
         // Check area of face
         if (face.normal.lengthSq() < min_triangle_area_sq) {
             // Find longest edge, since this face is a sliver this should keep the face convex
@@ -1193,7 +1218,7 @@ pub const ConvexHullBuilder = struct {
 
     /// Merges any coplanar as well as neighbours that form a non-convex edge into face.
     /// Faces are considered coplanar if the distance^2 of the other face's centroid is smaller than coplanar_tolerance_sq.
-    fn mergeCoplanarOrConcaveFaces(self: *ConvexHullBuilder, face: *Face, coplanar_tolerance_sq: f32, affected_faces: *Faces) error{OutOfMemory}!void {
+    fn mergeCoplanarOrConcaveFaces(self: *ConvexHullBuilder, face: *Face, coplanar_tolerance_sq: f32, affected_faces: *Faces) AddPointError!void {
         var merged = false;
 
         var edge = face.first_edge.?;
@@ -1237,7 +1262,7 @@ pub const ConvexHullBuilder = struct {
     /// 1. Merges face with faces that share two edges with it since this means face or the other face cannot be convex or the edge is colinear.
     /// 2. Removes edges that are interior to face (that have face on both sides)
     /// Any faces that need to be checked for validity will be added to affected_faces.
-    fn removeInvalidEdges(self: *ConvexHullBuilder, face: *Face, affected_faces: *Faces) error{OutOfMemory}!void {
+    fn removeInvalidEdges(self: *ConvexHullBuilder, face: *Face, affected_faces: *Faces) AddPointError!void {
         // This marks that the plane needs to be recalculated (we delay this until the end of the
         // function since we don't use the plane and we want to avoid calculating it multiple times)
         var recalculate_plane = false;
@@ -1282,6 +1307,11 @@ pub const ConvexHullBuilder = struct {
                     // First merge the neighbours edges
                     const neighbour_edge = next_edge.neighbour_edge.?;
                     const next_neighbour_edge = neighbour_edge.next_edge.?;
+
+                    // The neighbour's edges follow each other too, unless it encloses faces that touch it in the vertex
+                    // between them (Zolt only: Jolt then frees an edge that another face still uses)
+                    if (next_neighbour_edge != edge.neighbour_edge.?)
+                        return error.BrokenHull;
                     if (neighbour_face.first_edge.? == next_neighbour_edge)
                         neighbour_face.first_edge = neighbour_edge;
                     neighbour_edge.next_edge = next_neighbour_edge.next_edge;
@@ -1388,6 +1418,7 @@ pub const ConvexHullBuilder = struct {
 
     /// Check consistency of 1 face (only called with asserts enabled)
     fn validateFace(self: *const ConvexHullBuilder, face: *const Face) void {
+        _ = self;
         if (face.removed) {
             if (face.first_edge) |first| {
                 var e = first;
@@ -1405,12 +1436,9 @@ pub const ConvexHullBuilder = struct {
                 // Count edge
                 edge_count += 1;
 
-                // Validate that adjacent faces are all different
-                if (self.faces.items.len > 2) {
-                    var other_edge = e.next_edge.?;
-                    while (other_edge != face.first_edge.?) : (other_edge = other_edge.next_edge.?)
-                        assert(e.neighbour_edge.?.face != other_edge.neighbour_edge.?.face);
-                }
+                // Jolt also asserts that adjacent faces are all different (when there are more than 2 faces) and that a face
+                // is not next to itself. The front and the back of a nearly flat hull can share several edges, and a face that
+                // encloses others has an edge with itself on both sides, see `initialize`.
 
                 // Assert that the face is correct
                 assert(e.face == face);
@@ -1421,9 +1449,6 @@ pub const ConvexHullBuilder = struct {
                 if (nb_edge) |nb| {
                     // Assert that our neighbours edge points to us
                     assert(nb.neighbour_edge == e);
-
-                    // Assert that it belongs to a different face
-                    assert(nb.face != face);
 
                     // Assert that the next edge of the neighbour points to the same vertex as this edge's vertex
                     assert(nb.next_edge.?.start_idx == e.start_idx);
@@ -1605,3 +1630,177 @@ test "ConvexHullBuilder allocation failures" {
     }
     try std.testing.checkAllAllocationFailures(std.testing.allocator, buildHullAllocations, .{ flat[0..], std.math.maxInt(i32) });
 }
+
+/// The points of a hull whose last point sees a fan: the triangles between the first point and an arc of
+/// `points.len - 3` points. Each triangle only touches the one before and the one after it, so that FindEdge walks to the
+/// end of the fan before it goes back.
+fn fanPoints(points: []Vec3) []Vec3 {
+    const n = points.len - 3;
+    points[0] = Vec3.init(-1000, 300, 0);
+    for (points[1 .. n + 1], 0..) |*p, i| {
+        const angle = math.degreesToRadians(-60.0 + 120.0 * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n - 1)));
+        const sc = Vec4.replicate(angle).sinCos();
+        p.* = Vec3.init(-1000.0 + 1000.0 * sc.cos.getX(), 0, 1000.0 * sc.sin.getX());
+    }
+    points[n + 1] = Vec3.init(-400, -300, 0);
+    points[n + 2] = Vec3.init(-999.9923, 300.005, -0.0092);
+    return points;
+}
+
+test "ConvexHullBuilder: a point that sees a strip of more than 128 triangles (UB40)" {
+    const allocator = std.testing.allocator;
+    const no_limit = std.math.maxInt(i32);
+
+    var points: [320 + 3]Vec3 = undefined;
+    for ([_]usize{ 60, 120, 130, 160, 320 }) |n| {
+        var builder = ConvexHullBuilder.init(allocator, fanPoints(points[0 .. n + 3]));
+        defer builder.deinit();
+        const result = try builder.initialize(no_limit, 1.0e-3);
+        try std.testing.expectEqual(ConvexHullBuilder.Result.success, result.result);
+
+        // Every point is a vertex and every face a triangle
+        try std.testing.expectEqual(n + 3, @as(usize, @intCast(try builder.getNumVerticesUsed())));
+        try std.testing.expectEqual(2 * (n + 3) - 4, builder.getFaces().len);
+        const max_error = builder.determineMaxError();
+        try std.testing.expect(max_error.max_error <= max_error.coplanar_distance);
+    }
+
+    // Every allocation failure while the last point is added is reported: the stack that moves to the heap, the edges
+    const fan = fanPoints(points[0 .. 300 + 3]);
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var builder = ConvexHullBuilder.init(allocator, fan[0 .. fan.len - 1]);
+        defer builder.deinit();
+        try std.testing.expectEqual(ConvexHullBuilder.Result.success, (try builder.initialize(no_limit, 1.0e-3)).result);
+        const facing_face = builder.getFaceForPoint(fan[fan.len - 1], builder.faces.items).face.?;
+
+        var failing = std.testing.FailingAllocator.init(allocator, .{ .fail_index = fail_index });
+        builder.allocator = failing.allocator();
+        defer builder.allocator = allocator;
+        var edges: ConvexHullBuilder.FullEdges = .empty;
+        defer edges.deinit(builder.allocator);
+        if (builder.findEdge(facing_face, fan[fan.len - 1], &edges)) {
+            try std.testing.expect(!failing.has_induced_failure);
+            try std.testing.expectEqual(300 + 1, edges.items.len); // The outline of the fan
+            break;
+        } else |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            try std.testing.expect(failing.has_induced_failure);
+        }
+    }
+    try std.testing.expect(fail_index >= 2);
+}
+
+test "ConvexHullBuilder: nearly coplanar points that violate an assert of Jolt end like in its release build" {
+    // The results are those of the C++ library without asserts, ConvexHullParity.zig compares the faces
+    const clouds = [_]struct { result: ConvexHullBuilder.Result, num_faces: usize, num_vertices: i32, tolerance: f32, points: []const Vec3 }{
+        // AddPoint: all faces face the new point, there are no edges to make new faces from
+        .{ .result = .too_few_faces, .num_faces = 0, .num_vertices = 0, .tolerance = 1.0e-3, .points = &degenerate_clouds.no_edges },
+        // FindEdge: the face no longer faces the point of its conflict list
+        .{ .result = .too_few_faces, .num_faces = 0, .num_vertices = 0, .tolerance = 1.0e-3, .points = &degenerate_clouds.not_facing },
+        // DetermineMaxError: a face with a zero normal survived
+        .{ .result = .success, .num_faces = 4, .num_vertices = 4, .tolerance = 1.0e-3, .points = &degenerate_clouds.zero_normal },
+        // ValidateFace: two faces share more than one edge
+        .{ .result = .success, .num_faces = 4, .num_vertices = 5, .tolerance = 0, .points = &degenerate_clouds.shared_edges },
+        // ValidateFace: a face that encloses others is its own neighbour until the edge is removed
+        .{ .result = .success, .num_faces = 20, .num_vertices = 20, .tolerance = 1.0e-6, .points = &degenerate_clouds.own_neighbour },
+    };
+    for (clouds) |cloud| {
+        var builder = ConvexHullBuilder.init(std.testing.allocator, cloud.points);
+        defer builder.deinit();
+        const result = try builder.initialize(std.math.maxInt(i32), cloud.tolerance);
+        try std.testing.expectEqual(cloud.result, result.result);
+        try std.testing.expectEqual(cloud.num_faces, builder.getFaces().len);
+        try std.testing.expectEqual(cloud.num_vertices, try builder.getNumVerticesUsed());
+        const max_error = builder.determineMaxError();
+        try std.testing.expect(!std.math.isNan(max_error.max_error));
+    }
+}
+
+test "ConvexHullBuilder: points whose faces stop being one closed surface are degenerate (UB41)" {
+    const cube = [_]Vec3{
+        Vec3.init(-1, -1, -1), Vec3.init(1, -1, -1), Vec3.init(-1, 1, -1), Vec3.init(1, 1, -1),
+        Vec3.init(-1, -1, 1),  Vec3.init(1, -1, 1),  Vec3.init(-1, 1, 1),  Vec3.init(1, 1, 1),
+    };
+    const clouds = [_][]const Vec3{ &degenerate_clouds.two_loops, &degenerate_clouds.merge_with_self, &degenerate_clouds.edge_in_use };
+    for (clouds) |points| {
+        var builder = ConvexHullBuilder.init(std.testing.allocator, points);
+        defer builder.deinit();
+        const result = try builder.initialize(std.math.maxInt(i32), 1.0e-3);
+        try std.testing.expectEqual(ConvexHullBuilder.Result.degenerate, result.result);
+        try std.testing.expectEqualStrings("Hull is no longer closed after adding a point because the points are nearly coplanar", result.error_message.?);
+        try std.testing.expectEqual(0, builder.getFaces().len);
+
+        // The builder can be used again
+        builder.positions = &cube;
+        try std.testing.expectEqual(ConvexHullBuilder.Result.success, (try builder.initialize(std.math.maxInt(i32), 1.0e-3)).result);
+        try std.testing.expectEqual(6, builder.getFaces().len);
+
+        // Every allocation failure on the way there is reported without leaking memory
+        try std.testing.checkAllAllocationFailures(std.testing.allocator, buildHullAllocations, .{ points, std.math.maxInt(i32) });
+    }
+}
+
+/// Point clouds that nearly lie in one plane or on one line, found by a fuzzer and reduced to the points that matter
+const degenerate_clouds = struct {
+    const no_edges = [_]Vec3{
+        Vec3.init(-12.90322, 3.706703, 27.44644), Vec3.init(-45.4, 13.041, 96.556),
+        Vec3.init(-88.33, 25.376045, 187.89),     Vec3.init(-42.62, 12.2439, 90.657),
+        Vec3.init(-79.42, 22.815, 168.93103),
+    };
+    const not_facing = [_]Vec3{
+        Vec3.init(-10.442, 27.3, -42.383),         Vec3.init(-39.26315, 102.65248, -159.36595),
+        Vec3.init(10.13176, -26.489786, 41.12399), Vec3.init(34.333, -89.76234, 139.3535),
+        Vec3.init(-24.14039, 63.11402, -97.98318), Vec3.init(19.46141, -50.881626, 78.9918),
+    };
+    const zero_normal = [_]Vec3{
+        Vec3.init(-54.637184, 24.226742, -70.535194), Vec3.init(54.6, -24.2, 70.5),
+        Vec3.init(54.6, -24, 70.5),                   Vec3.init(-54.637184, 24.226742, -70.535194),
+    };
+    const shared_edges = [_]Vec3{
+        Vec3.init(-0.004865, -0.0027, -0.004657), Vec3.init(-0.009202, -0.00496, -0.0088),
+        Vec3.init(0.009337, 0.0051, 0.00893),     Vec3.init(-0.003065, -0.0016, -0.00293),
+        Vec3.init(-0.009529, -0.0051, -0.009104), Vec3.init(0.000494, 0.00025, 0.000466),
+        Vec3.init(0.009374, 0.005, 0.00896),
+    };
+    const own_neighbour = [_]Vec3{
+        Vec3.init(-0.0013067719, -0.007849, 0.011097349), Vec3.init(-0.0016732613, -0.01019, 0.014026),
+        Vec3.init(0.001264, 0.007584, -0.010747),         Vec3.init(-0.0015114499, -0.009278, 0.012571),
+        Vec3.init(0.001207, 0.00747, -0.00996),           Vec3.init(-0.0014687, -0.008859, 0.012419),
+        Vec3.init(-0.0016584363, -0.0100766, 0.013933),   Vec3.init(-0.0012940143, -0.007771, 0.010994),
+        Vec3.init(0.0015763, 0.00954, -0.01329),          Vec3.init(0.0015159441, 0.009303, -0.012608),
+        Vec3.init(0.0014804, 0.009094, -0.0123),          Vec3.init(-0.0016682, -0.010146, 0.014003),
+        Vec3.init(-0.0011682, -0.0069876, 0.009954),      Vec3.init(-0.0009829, -0.005843, 0.008422),
+        Vec3.init(0.0015743, 0.009528, -0.013274),        Vec3.init(0.0012970461, 0.007788, -0.011017),
+        Vec3.init(-0.0012972677, -0.007791, 0.0110206),   Vec3.init(0.0000278, 0.000343, -0.000004),
+        Vec3.init(-0.0015667, -0.009478, 0.0132115),      Vec3.init(0.0003868, 0.002188, -0.003468),
+        Vec3.init(0.0003466, 0.002282, -0.0026837),       Vec3.init(-0.0009716373, -0.0060565, 0.007956),
+        Vec3.init(-0.0015746831, -0.009647, 0.0131215),   Vec3.init(-0.0014789, -0.009086, 0.012288),
+        Vec3.init(-0.0016005, -0.0096954, 0.013483),      Vec3.init(-0.0013139, -0.007893, 0.011155),
+        Vec3.init(-0.0016159, -0.009794, 0.0136037),      Vec3.init(0.0013285, 0.008196, -0.011),
+        Vec3.init(-0.0001597, -0.0008, 0.001567),         Vec3.init(0.000147, 0.000722, -0.00146),
+        Vec3.init(-0.0010494, -0.006524, 0.0086157),      Vec3.init(-0.0016524787, -0.0100898, 0.0138157),
+        Vec3.init(0.0016735323, 0.0101889, -0.014027),
+    };
+    /// FindEdge: the faces that see a point enclose one that does not
+    const two_loops = [_]Vec3{
+        Vec3.init(-11.273425, -15.523888, 19.647442), Vec3.init(10.64, 14.6447, -18.541),
+        Vec3.init(2.038536, 2.805385, -3.548307),     Vec3.init(-20.766, -28.59, 36.19),
+        Vec3.init(19.1, 26.2962, -33.286),            Vec3.init(20.926601, 28.80786, -36.468597),
+        Vec3.init(-23.721643, -32.65479, 41.339275),
+    };
+    /// MergeFaces: a face with an edge that has the same face on its other side (Jolt never returns)
+    const merge_with_self = [_]Vec3{
+        Vec3.init(24.40311, -86.98958, 109.56104),   Vec3.init(-25.903435, 92.45787, -116.430984),
+        Vec3.init(-48.187355, 172.0567, -216.65622), Vec3.init(35.854073, -128.05542, 161.24472),
+        Vec3.init(-15.885967, 56.75108, -71.45892),  Vec3.init(50.857, -181.4626, 228.5253),
+        Vec3.init(13.94034, -49.8246, 62.7327),      Vec3.init(-46.069347, 164.2492, -206.86665),
+    };
+    /// RemoveInvalidEdges: Jolt frees an edge that another face still uses
+    const edge_in_use = [_]Vec3{
+        Vec3.init(0.63523, -0.3192, 0.594),         Vec3.init(141.91943, -71.29626, 132.68971),
+        Vec3.init(87.50805, -43.961586, 81.817),    Vec3.init(-102.06222, 51.27335, -95.424774),
+        Vec3.init(41.395233, -20.79603, 38.703304), Vec3.init(-94.834, 47.642, -88.666374),
+        Vec3.init(122.1592, -61.36946, 114.21472),  Vec3.init(-139.219, 69.93997, -130.1653),
+    };
+};

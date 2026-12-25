@@ -382,7 +382,7 @@ const ReplayType = extern struct {
 };
 
 /// All components are finite (no infinity, no NaN); W is Z in a Vec3
-inline fn isFinite(v: Vec3) bool {
+pub inline fn isFinite(v: Vec3) bool {
     return @reduce(.And, @abs(v.value) <= @as(Vec3.Type, @splat(math.flt_max)));
 }
 

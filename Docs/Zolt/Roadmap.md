@@ -108,7 +108,8 @@ Notes for later phases:
   copies in the AABB tree tests; replace them with the real port in Phase 4.
 - Jolt asserts on some degenerate inputs that its release build tolerates (EPA near-zero vectors,
   near-degenerate hulls, empty meshes). Zolt panics on them with asserts enabled, like an assert-enabled
-  Jolt build, and matches Jolt's release behavior in ReleaseFast (guide section 7).
+  Jolt build, and matches Jolt's release behavior in ReleaseFast (guide section 7). The hull builder no longer
+  does: every build mode gives a hull or an error ("Degenerate input" below).
 
 ### Phase 4: Collision (`Jolt/Physics/Collision`) ✅
 Architecture: [CollisionArchitecture.md](CollisionArchitecture.md) (decided by three competing compiled
@@ -454,7 +455,7 @@ percent, so a small difference either way is noise.
   8-wide trees. (The FMA math mode came in Phase 11 as `-Dfma`, with Jolt's own sites and a C++ oracle.)
 - Class C: four Jolt bugs that Zolt reproduces (the gear Jacobian, CCD double motion, a duplicate soft body edge, the
   ray against a 3-point hull), a complete SaveState, settings round trips, errors instead of panics for data-driven
-  input, an optional API facade.
+  input (done for convex hulls and characters, see "Degenerate input" below), an optional API facade.
 - Not planned: rsqrt / rcp approximations.
 
 ### Phase 11: SIMD contact solver and FMA mode ✅
@@ -1014,6 +1015,48 @@ ConvexVsMesh 41 instead of 64. A batch that finds no room in the update of a gro
 - The store forwarding failures (LS) still need a machine with hardware counters.
 - The character pair data of other shapes needs a benchmark scene first.
 - The spin's 15 us were chosen on one host type; a machine with more cores than this one (4) may want another value.
+
+### Degenerate input (class C, after Phase 15) ✅
+
+A scene file can hold odd numbers. Some of them reached places where Jolt writes past an array, dereferences null,
+divides by 0 or asserts. No result changes where Jolt is defined: the parity suite and the PerformanceTest hashes are
+the same, and so are the comparisons named below.
+
+- **Convex hulls.** A point that sees a strip of more than 128 triangles no longer writes past a stack array (UB40 of
+  [RemainingFeaturesArchitecture.md](RemainingFeaturesArchitecture.md) R20). Points that nearly lie in one plane no
+  longer end a program that has asserts: every build mode gives the hull or the error of Jolt's release build, and an
+  error where the faces stop being one closed surface (UB41, Jolt then uses freed memory or never returns). 38 million
+  random clouds, most of them nearly flat or nearly on a line, give the bits of the C++ builder; 292 of them end with
+  the new error.
+- **Characters.** A steep contact normal without a horizontal length, a gravity without a length (UB42) and contacts
+  with numbers that are not finite (UB43) no longer give NaN or a null pointer. A cylinder has a surface normal on its
+  axis (UB44). In 300,000 random scenes of a character among one to four bodies of odd sizes, the 97 in 100 that meet
+  none of these faults come out bit for bit as before. 54 of the others gave a velocity or a position of NaN, none
+  does now.
+- **Inertia of thin bodies.** `eigenValueSymmetric` checked its result against a fraction of each eigenvalue. The
+  rounding of the large moments of a needle is more than such a fraction of its small one, so 999 in 1000 needles of
+  10 to 100 m by 1 to 20 mm ended a program that has asserts. The check now measures against the largest eigenvalue.
+  `MassProperties` compared the decomposition with a tensor that is not quite symmetric (its elements are sums over
+  the faces of the hull). It now mirrors the tensor first. Only the asserts change, no result does.
+
+Looked at and left as they are, because Jolt is defined there and a change is class B (it needs `-Djolt_compat` and
+new golden hashes, see Phase 10):
+- **The nodes of an emptied broad phase layer.** `BroadPhaseQuadTree.updatePrepare` skips trees without bodies, so a
+  layer that lost all its bodies keeps its nodes. In a system for 4,096 bodies, 2,000 bodies that are added one by one
+  and all removed again before every step end the program in the ninth round ("QuadTree: Out of nodes!"), 100 bodies
+  in round 171. One body that stays in the layer prevents it, and so does `PhysicsSystem.optimizeBroadPhase` now and
+  then (pinned by a BroadPhaseQuadTree test). An update that rebuilt such a tree would change the order of the hits in
+  a layer that is filled again.
+- **Flat hulls and needles.** The volume, center of mass and inertia of a hull are f32 sums over its faces. A flat
+  hull has two faces back to back: when its plane is askew the sums are what the rounding leaves, a volume above or
+  below 0 and a center of mass that can lie beside the hull (for 1 in 100 random outlines farther from the middle than
+  every corner). Of needles that lie askew, 1 in 10 is off by more than a hundredth at 1 : 3200, and by a tenth at 1 :
+  6400. There, 1 in 5 has a smallest principal moment of 0 or less, whose inverse is infinite or negative. A repair
+  would sum in f64 from the mean of the corners, count each tetrahedron by its size and call a hull of two faces one
+  without volume.
+- **The inertia of light bodies.** `MotionProperties.setMassProperties` takes the inertia of a sphere with a radius of
+  1 m for a body whose principal moments are below about 1e-6 kg m^2, for example a wire of a few grams. It hardly
+  turns.
 
 ### Deferred / out of scope for now
 - `Jolt/Compute/DX12`, `Jolt/Compute/VK`, `Jolt/Compute/MTL`: the GPU compute backends (and `ComputeSystem::mShaderLoader`).

@@ -15,11 +15,14 @@
 //!   most that, checked at creation).
 //! - The asserts that degenerate point clouds can violate (`mPoints.size() <= 0xff` while remapping the vertices, Jolt's
 //!   release build truncates and rejects the hull afterwards, and `offset > 1.0f` in the convex radius reduction) are
-//!   only checked with `Core.enable_asserts` (porting guide section 7). The hull builder has three such asserts of its
-//!   own (see `ConvexHullBuilder.initialize`).
+//!   only checked with `Core.enable_asserts` (porting guide section 7). The asserts of the hull builder that such clouds
+//!   violate are gone in Zolt, every build mode gives a hull or an error (see `ConvexHullBuilder.initialize`).
 //! - CastRayHelper of a flat hull (2 faces) starts its edge loop at `mPoints[*end_vtx]`, the first vertex of the second
 //!   face, not at the last vertex of the first face. This is ported as is (for a hull of 3 points the edge from the
 //!   last vertex back to the first one is not tested, see the inline test).
+//! - The volume, center of mass and inertia are sums over the faces, as in Jolt. A flat hull has two faces back to back:
+//!   when its plane is askew or far from the origin of the points the sums are what the rounding leaves (Roadmap.md,
+//!   "Degenerate input").
 //! - GetStats reports Zolt's struct sizes (they differ from C++, see CollisionArchitecture.md section 8).
 //! - JPH_DEBUG_RENDERER (RemainingFeaturesArchitecture.md R2, R4, R6): `draw` and `drawShrunkShape` are gated
 //!   declarations. sDrawFaceOutlines is `renderer.flags.convex_hull_shape.draw_face_outlines`. Jolt's `mutable mGeometry`
@@ -1730,6 +1733,64 @@ test "ConvexHullShapeSettings: Jolt's error texts (convex radius, hull building 
     try testing.expect(result.isValid());
 }
 
+test "ConvexHullShape: a hull point that sees a fan of up to 252 triangles (UB40)" {
+    // The last point sees the n - 1 triangles between the first point and an arc of n points. Jolt's FindEdge keeps the
+    // faces to visit in an array of 128 entries and writes past its end
+    for ([_]usize{ 60, 120, 160, 253 }) |n| {
+        var buffer: [253 + 3]Vec3 = undefined;
+        const points = buffer[0 .. n + 3];
+        points[0] = Vec3.init(-1000, 300, 0);
+        for (points[1 .. n + 1], 0..) |*p, i| {
+            const angle = math.degreesToRadians(-60.0 + 120.0 * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n - 1)));
+            p.* = Vec3.init(-1000.0 + 1000.0 * Trigonometry.cos(angle), 0, 1000.0 * Trigonometry.sin(angle));
+        }
+        points[n + 1] = Vec3.init(-400, -300, 0);
+        points[n + 2] = Vec3.init(-999.9923, 300.005, -0.0092);
+
+        var result = try testCreateHull(testing.allocator, points, .{});
+        defer result.deinit();
+        try testing.expect(result.isValid());
+        const hull = result.get().get().?.cast(ConvexHullShape);
+        try testing.expectEqual(n + 3, hull.getNumPoints());
+        try testing.expectEqual(2 * (n + 3) - 4, hull.getNumFaces());
+        try testing.expectApproxEqRel(@as(f32, 1.5747e8), hull.getVolume(), 1.0e-3);
+    }
+}
+
+test "ConvexHullShape: nearly flat points give an error in every build mode" {
+    // 15 points in a sheet of 3 mm by 1400 m, 624 m from the origin: a face no longer faces a point of its conflict list
+    // (an assert in Jolt, its release build gives this error)
+    var sheet = [_]Vec3{
+        Vec3.init(47400.53, 20661.094, 62431.93),    Vec3.init(-72556.42, 24031.44, 62432.242),
+        Vec3.init(49877.844, 21052.28, 62432.227),   Vec3.init(-2457.2383, 15374.724, 62432.11),
+        Vec3.init(-64766.797, 14750.822, 62432.008), Vec3.init(-49644.91, 26723.492, 62431.906),
+        Vec3.init(64342.758, 17139.326, 62432.188),  Vec3.init(60700.258, 21303, 62432.227),
+        Vec3.init(33507.42, 27175.635, 62431.918),   Vec3.init(-51823.484, 26951.344, 62431.99),
+        Vec3.init(70548.84, 16736.281, 62431.93),    Vec3.init(-11917.244, 15077.098, 62432.03),
+        Vec3.init(69579.914, 22225.113, 62432.09),   Vec3.init(-25430.455, 27435.209, 62432.11),
+        Vec3.init(-71062.68, 15610.234, 62432.004),
+    };
+    for (&sheet) |*p| p.* = p.mulScalar(0.01);
+
+    // The faces around a point are not one loop (UB41, an assert in Jolt)
+    const two_loops = [_]Vec3{
+        Vec3.init(-11.273425, -15.523888, 19.647442), Vec3.init(10.64, 14.6447, -18.541),
+        Vec3.init(2.038536, 2.805385, -3.548307),     Vec3.init(-20.766, -28.59, 36.19),
+        Vec3.init(19.1, 26.2962, -33.286),            Vec3.init(20.926601, 28.80786, -36.468597),
+        Vec3.init(-23.721643, -32.65479, 41.339275),
+    };
+
+    const cases = [_]struct { points: []const Vec3, error_text: []const u8 }{
+        .{ .points = &sheet, .error_text = "Hull building failed, point 8 had an error of 35.4354 (relative to tolerance: 35435.4)" },
+        .{ .points = &two_loops, .error_text = "Hull is no longer closed after adding a point because the points are nearly coplanar" },
+    };
+    for (cases) |c| {
+        var result = try testCreateHull(testing.allocator, c.points, .{});
+        defer result.deinit();
+        try testing.expectEqualStrings(c.error_text, result.getError());
+    }
+}
+
 test "ConvexHullShape: a box: points, faces, planes, center of mass, bounds, volume, inner radius, mass properties, stats" {
     const allocator = testing.allocator;
 
@@ -1804,6 +1865,30 @@ test "ConvexHullShape: a box: points, faces, planes, center of mass, bounds, vol
     try testing.expect(shape.getWorldSpaceBounds(Mat44.identity(), Vec3.init(2, -1, 1)).max.isClose(Vec3.init(2, 2, 3), .{ .max_dist_sq = 1.0e-10 }));
     try testing.expect(shape.isValidScale(Vec3.init(1, -2, 3)));
     try testing.expectEqual(@as(u32, 0), shape.getSubShapeIDBitsRecursive());
+}
+
+test "ConvexHullShape: the inertia of a needle has principal moments" {
+    // 10 m by 10 mm by 10 mm and 1 kg, askew to the axes of its own space. The check of eigenValueSymmetric holds: it
+    // compares with the largest moment (Jolt's compares with each one and asserts here)
+    const axis = Vec3.init(1, 2, 3).normalized();
+    const side = axis.getNormalizedPerpendicular();
+    const other_side = axis.cross(side);
+    var points: [8]Vec3 = undefined;
+    for (&points, 0..) |*p, i| {
+        p.* = axis.mulScalar(if (i & 1 != 0) 5 else -5)
+            .add(side.mulScalar(if (i & 2 != 0) 0.005 else -0.005))
+            .add(other_side.mulScalar(if (i & 4 != 0) 0.005 else -0.005));
+    }
+    var result = try testCreateHull(testing.allocator, &points, .{});
+    defer result.deinit();
+    try testing.expect(result.isValid());
+    const properties = result.get().get().?.getMassProperties();
+    try testing.expectApproxEqRel(@as(f32, 1), properties.mass, 0.05);
+    const principal = properties.decomposePrincipalMomentsOfInertia().?;
+    try testing.expectApproxEqRel(@as(f32, 100.0 / 12.0), principal.diagonal.getX(), 0.05);
+    try testing.expectApproxEqRel(@as(f32, 100.0 / 12.0), principal.diagonal.getY(), 0.05);
+    try testing.expect(@abs(principal.diagonal.getZ()) < 0.01);
+    try testing.expect(@abs(principal.rotation.getAxisZ().dot(axis)) > 0.999);
 }
 
 test "ConvexHullShape: the convex radius is reduced for thin hulls and sharp corners" {

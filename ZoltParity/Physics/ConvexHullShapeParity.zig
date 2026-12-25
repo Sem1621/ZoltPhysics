@@ -29,6 +29,7 @@
 const std = @import("std");
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
+const ParityHooks = @import("../ParityHooks.zig");
 
 const Checker = fw.Checker;
 const finishAll = fw.finishAll;
@@ -99,11 +100,10 @@ const jolt = struct {
 /// `assert_clouds`)
 const debug_clouds = false;
 
-/// The clouds of `CloudGen` that violate an assert of Zolt's hull builder in `initialize` (`IsFacing` in FindEdge or
-/// `edges.size() >= 3` in AddPoint). Jolt's release build (the reference) continues, Zolt and Jolt builds with asserts
-/// abort (see `ConvexHullBuilder.initialize`). With `Core.enable_asserts` (Debug, ReleaseSafe) these clouds are skipped,
-/// in ReleaseFast everything is compared (`zig build parity -Doptimize=ReleaseFast`). Found with `debug_clouds` in a
-/// ReleaseSafe build; update this list when the generator changes.
+/// The clouds of `CloudGen` that violate an assert of Jolt's hull builder in `Initialize` (`IsFacing` in FindEdge or
+/// `edges.size() >= 3` in AddPoint). Jolt's release build (the reference) and Zolt continue (see
+/// `ConvexHullBuilder.initialize`), so they are only skipped when the reference has asserts (`-Dreference_asserts=true`).
+/// Update this list when the generator changes.
 const assert_clouds = [_]u32{};
 
 /// Number of clouds of the creation test; the other tests use the valid clouds among them
@@ -300,7 +300,7 @@ const Pair = struct {
     /// The error texts of both sides (zero padded)
     jolt_error: [128]u8 = @splat(0),
     zolt_error: [128]u8 = @splat(0),
-    /// The cloud was not built because it violates an assert of the hull builder (see `violatesBuilderAssert`)
+    /// The cloud was not built because it violates an assert of Jolt's hull builder (see `violatesBuilderAssert`)
     skipped: bool = false,
 
     fn deinit(self: *Pair) void {
@@ -361,11 +361,11 @@ const HullInput = struct {
 const duplicates_kind = 13;
 
 /// Clouds with near duplicate points can leave a face with a zero normal in a fully built hull. DetermineMaxError
-/// asserts that the normals are not zero; Jolt's release build (the reference) continues, Zolt and Jolt builds with
-/// asserts abort (see `ConvexHullBuilder.initialize`). With `Core.enable_asserts` (Debug, ReleaseSafe) these clouds are
-/// skipped, in ReleaseFast everything is compared (`zig build parity -Doptimize=ReleaseFast`).
+/// asserts that the normals are not zero; Jolt's release build (the reference) and Zolt continue (see
+/// `ConvexHullBuilder.initialize`), so these clouds are only skipped when the reference has asserts
+/// (`-Dreference_asserts=true`).
 fn violatesBuilderAssert(allocator: Allocator, input: *const HullInput, points: []const Vec3) !bool {
-    if (!zolt.Core.enable_asserts) return false;
+    if (!ParityHooks.referenceHasAsserts()) return false;
     var builder = ConvexHullBuilder.init(allocator, points);
     defer builder.deinit();
     if (input.max_convex_radius < 0.0) return false; // The hull is not built
@@ -381,7 +381,7 @@ fn createHull(allocator: Allocator, input: *const HullInput) !Pair {
     var points: [max_cloud_points]Vec3 = undefined;
     for (input.slice(), 0..) |p, i| points[i] = vec3(p);
     if (debug_clouds) std.debug.print("CLOUD {d} KIND {d}\n", .{ input.index, input.kind });
-    if (zolt.Core.enable_asserts and std.mem.indexOfScalar(u32, &assert_clouds, input.index) != null) {
+    if (ParityHooks.referenceHasAsserts() and std.mem.indexOfScalar(u32, &assert_clouds, input.index) != null) {
         pair.skipped = true;
         return pair;
     }

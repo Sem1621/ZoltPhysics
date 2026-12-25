@@ -66,6 +66,11 @@
 //!   release behavior is Jolt's. One exception: an untracked active contact in FinishTrackingContactChanges is a panic
 //!   in safe builds (Jolt asserts) and is skipped in ReleaseFast / ReleaseSmall, where Jolt writes through an end()
 //!   iterator.
+//! - Lengths of 0 and numbers that are not finite (RemainingFeaturesArchitecture.md R20): a steep contact normal whose
+//!   horizontal component has a squared length of 0 blocks no direction, and a gravity whose squared length is 0 gives the
+//!   ground no impulse (UB42, Jolt divides by 0). Shapes so large that the narrow phase overflows give contacts with
+//!   numbers that are not finite: when no contact is the deepest one the supporting contact takes its place (Jolt
+//!   dereferences null), and MoveToContact does not mark such a contact (UB43).
 //!
 //! Differences with the C++ version (Roadmap Phase 12, class A: no result changes):
 //! - Every character has a bounds cache (`bounds_cache`, CharacterBoundsCache.zig): the members that its center of mass
@@ -163,7 +168,8 @@ const CharacterBaseFile = @import("CharacterBase.zig");
 const CharacterBase = CharacterBaseFile.CharacterBase;
 const CharacterBaseSettings = CharacterBaseFile.CharacterBaseSettings;
 const CharacterID = @import("CharacterID.zig").CharacterID;
-const CharacterBoundsCache = @import("CharacterBoundsCache.zig").CharacterBoundsCache;
+const CharacterBoundsCacheFile = @import("CharacterBoundsCache.zig");
+const CharacterBoundsCache = CharacterBoundsCacheFile.CharacterBoundsCache;
 
 /// Contains the configuration of a character
 pub const CharacterVirtualSettings = struct {
@@ -1383,9 +1389,11 @@ pub const CharacterVirtual = struct {
                 normal = normal.sub(self.base.up.mulScalar(normal.dot(self.base.up)));
 
                 // Cancel horizontal movement in opposite direction
+                // Zolt (UB42): a horizontal component whose squared length is 0 blocks no direction (Jolt divides 0 by 0)
                 const dot = normal.dot(desired_velocity);
-                if (dot < 0.0)
-                    desired_velocity = desired_velocity.sub(normal.mulScalar(dot).divScalar(normal.lengthSq()));
+                const normal_len_sq = normal.lengthSq();
+                if (dot < 0.0 and normal_len_sq > 0.0)
+                    desired_velocity = desired_velocity.sub(normal.mulScalar(dot).divScalar(normal_len_sq));
             }
         }
         return desired_velocity;
@@ -1509,9 +1517,11 @@ pub const CharacterVirtual = struct {
         // If we're on the ground
         if (!self.base.ground_body_id.isInvalid() and self.mass > 0.0) {
             // Add the impulse to the ground due to gravity: P = F dt = M g dt
+            // Zolt (UB42): a gravity whose squared length is 0 gives no impulse (Jolt divides by 0)
             const normal_dot_gravity = self.base.ground_normal.dot(gravity);
-            if (normal_dot_gravity < 0.0) {
-                const world_impulse = gravity.mulScalar(-(self.mass * normal_dot_gravity / gravity.length() * delta_time));
+            const gravity_len = gravity.length();
+            if (normal_dot_gravity < 0.0 and gravity_len > 0.0) {
+                const world_impulse = gravity.mulScalar(-(self.mass * normal_dot_gravity / gravity_len * delta_time));
                 self.base.system.getBodyInterfaceMut().addImpulseAtPosition(self.base.ground_body_id, world_impulse, self.base.ground_position);
             }
         }
@@ -3197,8 +3207,11 @@ pub const CharacterVirtual = struct {
         if (num_supported > 0) {
             // We made contact with something that supports us
             self.base.ground_state = .on_ground;
-        } else if (num_sliding > 0) {
-            if (self.linear_velocity.sub(deepest_contact.?.linear_velocity).dot(self.base.up) > 1.0e-4) {
+        } else if (num_sliding > 0 and best_contact != null) {
+            // Zolt (UB43): there is no deepest contact when no distance is a number, the supporting contact takes its place
+            // (Jolt dereferences null). Without either there is no ground information, so the state below is InAir.
+            const reference_contact = deepest_contact orelse best_contact.?;
+            if (self.linear_velocity.sub(reference_contact.linear_velocity).dot(self.base.up) > 1.0e-4) {
                 // We cannot be on ground if we're moving upwards relative to the ground
                 self.base.ground_state = .on_steep_ground;
             } else {
@@ -3248,10 +3261,14 @@ pub const CharacterVirtual = struct {
         try self.getContactsAtPosition(self.position, self.linear_velocity.normalizedOr(Vec3.zero()), self.currentShape(), &contacts, filters);
 
         // Ensure that we mark inContact as colliding
+        // Zolt (UB43): a contact with a number that is not finite does not count as inContact found again. Then inContact
+        // itself is added below, like when it is not found. The character accepted inContact (its listener was asked and
+        // its distance is a number), nobody accepted the other one: UpdateSupportingContact treats it like any contact.
         var found_contact = false;
         for (contacts.items()) |*c| {
             if (c.base.body_b.eql(contact.base.body_b) and
-                c.base.sub_shape_id_b.eql(contact.base.sub_shape_id_b))
+                c.base.sub_shape_id_b.eql(contact.base.sub_shape_id_b) and
+                isFiniteContact(c))
             {
                 c.had_collision = true;
                 found_contact = true;
@@ -3336,6 +3353,16 @@ fn fillContactProperties(character: *const CharacterVirtual, out_contact: *Chara
     out_contact.is_sensor_b = body.isSensor();
     out_contact.user_data = body.getUserData();
     out_contact.material = context.getMaterial(result.sub_shape_id2);
+}
+
+/// Zolt (UB43): all numbers of the contact are finite. The collision detection returns others for a shape so large that
+/// its numbers overflow.
+fn isFiniteContact(contact: *const CharacterContact) bool {
+    return @abs(contact.distance) <= math.flt_max and
+        CharacterBoundsCacheFile.isFinite(contact.position.toVec3()) and
+        CharacterBoundsCacheFile.isFinite(contact.linear_velocity) and
+        CharacterBoundsCacheFile.isFinite(contact.contact_normal) and
+        CharacterBoundsCacheFile.isFinite(contact.surface_normal);
 }
 
 // sFillCharacterContactProperties
@@ -4307,4 +4334,144 @@ test "CharacterVirtual: a failure while the active contacts grow keeps the old o
         try testing.expect(fail_offset > 0); // Growing the contacts allocated
         break;
     }
+}
+
+/// A character of 1.8 m that stands at `position`, for the tests of numbers that are none
+fn createStanding(world: *TestWorld, position: RVec3) !*CharacterVirtual {
+    var capsule = RefConst(Shape).init((try CapsuleShape.create(testing.allocator, 0.6, 0.3, .{})).asShape());
+    defer capsule.deinit();
+    var settings = CharacterVirtualSettings.init(testing.allocator);
+    defer settings.deinit();
+    settings.base.shape.set(capsule.get());
+    settings.shape_offset = Vec3.init(0, 0.9, 0);
+    const character = try CharacterVirtual.create(testing.allocator, &settings, position, Quat.identity(), 0, &world.system);
+    character.base.addRef();
+    return character;
+}
+
+test "CharacterVirtual: a steep contact whose normal has no horizontal length (UB42)" {
+    var world: TestWorld = undefined;
+    try world.init(testing.allocator);
+    defer world.deinit();
+    var temp = TempAllocatorMalloc.init(testing.allocator);
+
+    // In the air, with the head against a capsule that hangs there and leans by so little that the square of the horizontal
+    // component of the contact normal is 0
+    const hanging = try CapsuleShape.create(testing.allocator, 0.5, 0.25, .{});
+    var settings: BodyCreationSettings = .initWithShape(hanging.asShape(), RVec3.init(5, 5.55, 5), Quat.init(0, 0, 1.0e-25, 1), .static, 0);
+    defer settings.deinit();
+    const hanging_id = try world.system.getBodyInterfaceMut().createAndAddBody(&settings, .dont_activate);
+    const character = try createStanding(&world, RVec3.init(5, 3, 5));
+    defer character.base.release();
+    try character.refreshContacts(&.{}, &.{}, &.{}, null, temp.tempAllocator());
+    try testing.expectEqual(CharacterBase.GroundState.on_steep_ground, character.base.getGroundState());
+    try testing.expectEqual(@as(usize, 1), character.getActiveContacts().len);
+    const contact = &character.getActiveContacts()[0];
+    try testing.expect(contact.base.body_b.eql(hanging_id) and contact.had_collision);
+    const lean = contact.contact_normal.getX();
+    try testing.expect(lean != 0 and lean * lean == 0);
+
+    // It blocks no direction
+    for ([_]f32{ -3, 3 }) |speed| { // One of them is towards the normal
+        const wanted = Vec3.init(speed, -0.5, 1);
+        try testing.expect(character.cancelVelocityTowardsSteepSlopes(wanted).eql(wanted));
+    }
+}
+
+test "CharacterVirtual: a gravity without a length gives the ground no impulse (UB42)" {
+    var world: TestWorld = undefined;
+    try world.init(testing.allocator);
+    defer world.deinit();
+    var temp = TempAllocatorMalloc.init(testing.allocator);
+
+    // On the dynamic box, with gravities whose square is 0 and with none
+    for ([_]f32{ -1.0e-30, -1.0e-40, 0 }) |g| {
+        const character = try createStanding(&world, RVec3.init(0.85, 1, 0));
+        defer character.base.release();
+        try character.update(1.0 / 60.0, Vec3.init(0, g, 0), &.{}, &.{}, &.{}, null, temp.tempAllocator());
+        try testing.expectEqual(CharacterBase.GroundState.on_ground, character.base.getGroundState());
+        try testing.expect(character.base.getGroundBodyID().eql(world.box_id));
+        try testing.expect(world.system.getBodyInterface().getLinearVelocity(world.box_id).eql(Vec3.zero()));
+        try testing.expect(world.system.getBodyInterface().getAngularVelocity(world.box_id).eql(Vec3.zero()));
+    }
+
+    // With an ordinary gravity it gets one
+    const character = try createStanding(&world, RVec3.init(0.85, 1, 0));
+    defer character.base.release();
+    try character.update(1.0 / 60.0, Vec3.init(0, -9.81, 0), &.{}, &.{}, &.{}, null, temp.tempAllocator());
+    try testing.expect(world.system.getBodyInterface().getLinearVelocity(world.box_id).getY() < 0);
+}
+
+test "CharacterVirtual: contacts whose distance is not a number (UB43)" {
+    var world: TestWorld = undefined;
+    try world.init(testing.allocator);
+    defer world.deinit();
+    var temp = TempAllocatorMalloc.init(testing.allocator);
+    const character = try createStanding(&world, RVec3.init(5, 0, 5));
+    defer character.base.release();
+    const nan = std.math.nan(f32);
+
+    // Too steep to stand on: no contact is the deepest one, the one that points most upwards is the ground
+    try character.active_contacts.appendSlice(testing.allocator, &.{
+        .{ .base = .fromBody(world.step_id, .empty), .position = character.getPosition(), .contact_normal = Vec3.axisX(), .surface_normal = Vec3.axisX(), .distance = nan, .had_collision = true },
+        .{ .base = .fromBody(world.floor_id, .empty), .position = character.getPosition(), .contact_normal = Vec3.init(0.8, 0.6, 0), .surface_normal = Vec3.init(0.8, 0.6, 0), .distance = nan, .had_collision = true },
+    });
+    // Moving up from it
+    character.setLinearVelocity(Vec3.axisY());
+    try character.updateSupportingContact(true, temp.tempAllocator());
+    try testing.expectEqual(CharacterBase.GroundState.on_steep_ground, character.base.getGroundState());
+    try testing.expect(character.base.getGroundBodyID().eql(world.floor_id));
+    try testing.expect(character.base.getGroundNormal().isClose(Vec3.init(0.8, 0.6, 0), .{}));
+
+    // No normal either: nothing is the ground
+    for (character.active_contacts.items) |*c| c.surface_normal = Vec3.replicate(nan);
+    try character.updateSupportingContact(true, temp.tempAllocator());
+    try testing.expectEqual(CharacterBase.GroundState.in_air, character.base.getGroundState());
+    try testing.expect(character.base.getGroundBodyID().isInvalid());
+    try testing.expect(character.base.getGroundNormal().eql(Vec3.zero()));
+}
+
+/// Refuses every contact with a number that is not finite. The second time it is asked for the velocity of a body, the
+/// answer is not a number.
+const FiniteListener = struct {
+    num_velocities: usize = 0,
+
+    pub fn onAdjustBodyVelocity(self: *FiniteListener, character: *const CharacterVirtual, body2: *const Body, linear_velocity: *Vec3, angular_velocity: *Vec3) void {
+        _ = .{ character, body2, angular_velocity };
+        self.num_velocities += 1;
+        if (self.num_velocities == 2) linear_velocity.* = Vec3.replicate(std.math.nan(f32));
+    }
+
+    pub fn onContactValidate(self: *FiniteListener, character: *const CharacterVirtual, contact: *const CharacterContact) bool {
+        _ = .{ self, character };
+        return isFiniteContact(contact);
+    }
+};
+
+test "CharacterVirtual: the contact that MoveToContact finds again has numbers that are not finite (UB43)" {
+    var world: TestWorld = undefined;
+    try world.init(testing.allocator);
+    defer world.deinit();
+    var temp = TempAllocatorMalloc.init(testing.allocator);
+    const character = try createStanding(&world, RVec3.init(5, 0.1, 5));
+    defer character.base.release();
+    var listener: FiniteListener = .{};
+    character.setListener(CharacterContactListener.init(&listener));
+
+    // The sweep down finds the floor with numbers, the collision test at the new position finds it without. Shapes larger
+    // than about 1e9 m do that by themselves, but where their numbers overflow depends on the rounding (FMA mode)
+    try testing.expect(try character.stickToFloor(Vec3.init(0, -0.5, 0), &.{}, &.{}, &.{}, null, temp.tempAllocator()));
+    try testing.expectEqual(@as(usize, 2), listener.num_velocities);
+
+    // The character stands on the contact that the listener accepted, the other one does not count
+    var num_not_finite: usize = 0;
+    for (character.getActiveContacts()) |*c| {
+        if (isFiniteContact(c)) continue;
+        num_not_finite += 1;
+        try testing.expect(!c.had_collision);
+    }
+    try testing.expectEqual(@as(usize, 1), num_not_finite);
+    try testing.expect(character.hasCollidedWith(world.floor_id));
+    try testing.expectEqual(CharacterBase.GroundState.on_ground, character.base.getGroundState());
+    try testing.expect(character.base.getGroundVelocity().eql(Vec3.zero()));
 }
