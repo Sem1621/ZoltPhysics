@@ -339,7 +339,7 @@ fn build(arena: Allocator) !Schema {
     const classes = try arena.alloc(Class, n);
     for (classes, 0..) |*c, i| {
         if (jolt_os_class_name(@intCast(i)) != 0) return error.HarnessError;
-        const name = try arena.dupeZ(u8, cppResult(0));
+        const name = try arena.dupeSentinel(u8, cppResult(0), 0);
         if (jolt_os_class_schema(name) != 0) return error.HarnessError;
         c.* = try parseLine(arena, name, try arena.dupe(u8, cppResult(0)));
     }

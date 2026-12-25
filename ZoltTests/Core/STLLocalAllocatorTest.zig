@@ -48,12 +48,12 @@ const NonTriv = struct {
     }
 
     /// NonTriv(const NonTriv &inRHS) : mValue(inRHS.mValue), mMakeNonTriv(-999)
-    fn copied(self: NonTriv) NonTriv {
+    pub fn copied(self: NonTriv) NonTriv {
         return .{ .value = self.value, .make_non_triv = -999 };
     }
 
     /// NonTriv(NonTriv &&inRHS) : mValue(inRHS.mValue), mMakeNonTriv(inRHS.mMakeNonTriv + 1)
-    fn moved(self: NonTriv) NonTriv {
+    pub fn moved(self: NonTriv) NonTriv {
         return .{ .value = self.value, .make_non_triv = self.make_non_triv + 1 };
     }
 
@@ -77,12 +77,12 @@ const AlNonTriv = struct {
     }
 
     /// AlNonTriv(const AlNonTriv &inRHS) : mValue(inRHS.mValue), mMakeNonTriv(-999)
-    fn copied(self: AlNonTriv) AlNonTriv {
+    pub fn copied(self: AlNonTriv) AlNonTriv {
         return .{ .value = self.value, .make_non_triv = -999 };
     }
 
     /// AlNonTriv(AlNonTriv &&inRHS) : mValue(inRHS.mValue), mMakeNonTriv(inRHS.mMakeNonTriv + 1)
-    fn moved(self: AlNonTriv) AlNonTriv {
+    pub fn moved(self: AlNonTriv) AlNonTriv {
         return .{ .value = self.value, .make_non_triv = self.make_non_triv + 1 };
     }
 

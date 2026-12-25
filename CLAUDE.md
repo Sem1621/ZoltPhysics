@@ -1,6 +1,6 @@
 # ZoltPhysics
 
-This repository ports the Jolt Physics engine from C++ to **Zig 0.16** ("Zolt"). It is a fork of
+This repository ports the Jolt Physics engine from C++ to **Zig 0.17** ("Zolt"). It is a fork of
 JoltPhysics: the C++ sources stay in place as the reference, the Zig port lives next to them.
 
 ## Layout

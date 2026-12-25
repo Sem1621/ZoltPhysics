@@ -490,8 +490,8 @@ pub const CharacterBoundsCache = struct {
     pub const Replay = ReplayType;
     pub const Layout = if (Core.double_precision) DoubleLayout else SingleLayout;
 
-    /// The members, see SingleLayout and DoubleLayout
-    m: Layout = .{},
+    /// The members, see SingleLayout and DoubleLayout. Aligned like the vectors: the layout itself only has `layout_align`
+    m: Layout align(@alignOf(RVec3)) = .{},
 
     /// The replay of the members. The layout declares `layout_align` for every field, but the cache is 64 byte aligned and
     /// the replay is at a multiple of 16

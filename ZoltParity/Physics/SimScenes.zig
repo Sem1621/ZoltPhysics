@@ -2588,8 +2588,8 @@ pub const SimRecord = extern struct {
 
     /// Total order for sorting (the order itself is irrelevant, both lists are sorted the same way)
     pub fn lessThan(_: void, a: SimRecord, b: SimRecord) bool {
-        const aa: [13]u32 = @bitCast(a);
-        const bb: [13]u32 = @bitCast(b);
+        const aa: [13]u32 = @as(*const [13]u32, @ptrCast(&a)).*;
+        const bb: [13]u32 = @as(*const [13]u32, @ptrCast(&b)).*;
         return std.mem.order(u32, &aa, &bb) == .lt;
     }
 };

@@ -1798,7 +1798,7 @@ const CppWorld = struct {
     }
 
     /// The subtype of constraint `index` of the system (null: none, or a subtype Zolt does not know)
-    fn constraintSubType(self: CppWorld, index: u32) ?zolt.ConstraintSubType {
+    pub fn constraintSubType(self: CppWorld, index: u32) ?zolt.ConstraintSubType {
         const sub_type = jolt.jolt_sim_constraint_sub_type(self.handle, index);
         return if (sub_type < @typeInfo(zolt.ConstraintSubType).@"enum".field_names.len) @fromBackingInt(@intCast(sub_type)) else null;
     }
@@ -1810,7 +1810,7 @@ const CppWorld = struct {
 
     /// Phase 9, for the state decoder: the numbers of vertices, rod states and skin states of soft body `body_id` (null:
     /// not a soft body)
-    fn softBodyInfo(self: CppWorld, body_id: u32) ?[3]u32 {
+    pub fn softBodyInfo(self: CppWorld, body_id: u32) ?[3]u32 {
         var counts: [3]u32 = undefined;
         return if (jolt.jolt_sim_soft_body_info(self.handle, body_id, &counts) != 0) counts else null;
     }
@@ -8070,7 +8070,7 @@ const draw_scene_reaches = [_]struct { name: []const u8, reaches: []const DrawBr
 
 comptime {
     @setEvalBranchQuota(100000);
-    var listed: std.EnumSet(DrawBranch) = .initEmpty();
+    var listed: std.EnumSet(DrawBranch) = .empty;
     for (draw_scene_reaches) |r| {
         for (r.reaches) |branch| listed.insert(branch);
         const known = for (draw_scenes) |name| {
@@ -8098,7 +8098,7 @@ const SimDraw = struct {
     /// Group D4: the draws after every update
     post: PostDraws = .{},
     /// Group D4: the branches of the conditional draws that the run reached
-    reached: std.EnumSet(DrawBranch) = .initEmpty(),
+    reached: std.EnumSet(DrawBranch) = .empty,
 
     fn deinit(self: *SimDraw) void {
         for (self.states.items) |s| self.allocator.free(s);
@@ -8938,7 +8938,7 @@ test "SimulationParity object state decoder" {
     try std.testing.expect(layout.firstNotFinite(bytes.items) == null);
 
     // Every field kind of the scene is there
-    var seen: std.EnumSet(ObjectField) = .initEmpty();
+    var seen: std.EnumSet(ObjectField) = .empty;
     var it: ObjectFieldIterator = .{ .bytes = bytes.items };
     while (try it.next()) |view| seen.insert(view.field().?);
     for ([_]ObjectField{ .character_save_state, .character_properties, .character_base, .character_body, .character_transformed_shape, .cv_save_state, .cv_properties, .cv_base, .cv_transforms, .cv_transformed_shape, .cv_num_active_contacts, .cv_active_contact, .ragdoll_properties, .ragdoll_body, .ragdoll_root_transform, .ragdoll_pose_root_offset, .ragdoll_pose_joint, .ragdoll_bounds, .ragdoll_constraint, .vehicle_properties, .vehicle_wheel, .vehicle_wheel_contact, .vehicle_wheel_transform, .vehicle_wheel_wv, .vehicle_anti_roll_bar, .vehicle_engine, .vehicle_transmission, .vehicle_wheeled, .vehicle_differential }) |field| {
