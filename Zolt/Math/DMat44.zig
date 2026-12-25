@@ -18,7 +18,7 @@ const Vec3 = @import("Vec3.zig").Vec3;
 const Vec4 = @import("Vec4.zig").Vec4;
 
 /// Holds a 4x4 matrix of floats with the last column consisting of doubles
-pub const DMat44 = extern struct {
+pub const DMat44 = struct {
     /// Underlying column type
     pub const Type = Vec4.Type;
     pub const DType = DVec3.Type;
@@ -27,7 +27,7 @@ pub const DMat44 = extern struct {
     pub const ArgType = DMat44;
 
     /// Rotation columns (mCol)
-    col: [3]Vec4,
+    col: [3]Vec4 align(@alignOf(DVec3)), // at least col3's, so that the fields stay in order
 
     /// Translation column, 4th element is assumed to be 1 (mCol3)
     col3: DVec3,
@@ -36,6 +36,7 @@ pub const DMat44 = extern struct {
         // alignas(max(JPH_VECTOR_ALIGNMENT, JPH_DVECTOR_ALIGNMENT))
         std.debug.assert(@alignOf(DMat44) == @max(Core.vector_alignment, Core.dvector_alignment));
         std.debug.assert(@sizeOf(DMat44) == 96);
+        std.debug.assert(@offsetOf(DMat44, "col") == 0 and @offsetOf(DMat44, "col3") == 64);
     }
 
     /// Constructor

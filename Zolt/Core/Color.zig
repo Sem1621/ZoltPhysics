@@ -17,7 +17,8 @@ pub const Color = extern struct {
 
     /// Construct from the combined value for red, green, blue and alpha (explicit Color(uint32))
     pub fn fromUInt32(color: u32) Color {
-        return @bitCast(color);
+        const components: [4]u8 = @bitCast(color);
+        return init(components[0], components[1], components[2], components[3]);
     }
 
     /// Construct from components, use 255 for an opaque color (the C++ default for alpha)
@@ -42,22 +43,19 @@ pub const Color = extern struct {
 
     /// Convert to uint32
     pub fn getUInt32(self: Color) u32 {
-        return @bitCast(self);
+        return @bitCast([4]u8{ self.r, self.g, self.b, self.a });
     }
 
     /// Element access, 0 = red, 1 = green, 2 = blue, 3 = alpha (operator () const)
     pub fn getComponent(self: Color, idx: u32) u8 {
         std.debug.assert(idx < 4);
-        const components: [4]u8 = @bitCast(self);
-        return components[idx];
+        return std.mem.asBytes(&self)[idx];
     }
 
     /// Element access, 0 = red, 1 = green, 2 = blue, 3 = alpha (operator ())
     pub fn setComponent(self: *Color, idx: u32, value: u8) void {
         std.debug.assert(idx < 4);
-        var components: [4]u8 = @bitCast(self.*);
-        components[idx] = value;
-        self.* = @bitCast(components);
+        std.mem.asBytes(self)[idx] = value;
     }
 
     /// Multiply two colors (operator * (const Color &))

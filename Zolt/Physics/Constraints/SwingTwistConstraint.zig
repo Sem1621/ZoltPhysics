@@ -1006,7 +1006,7 @@ test "SwingTwistConstraintSettings: defaults, binary state, restoreFromBinarySta
         var result = try testRestoreSettings(allocator, odd);
         defer result.deinit();
         const restored = virtual.downcast(SwingTwistConstraintSettings, virtual.downcast(TwoBodyConstraintSettings, result.getPtr().?));
-        try testing.expectEqual(@as(u8, 7), @intFromEnum(restored.swing_type));
+        try testing.expectEqual(@as(u8, 7), @backingInt(restored.swing_type));
         const resaved = try testSaveSettings(allocator, restored.asSettingsConst());
         defer allocator.free(resaved);
         try testing.expectEqualSlices(u8, odd, resaved);
@@ -1380,8 +1380,8 @@ test "SwingTwistConstraint: motors in every state, friction" {
     c.getTwistMotorSettingsMut().spring_settings = .init(.frequency_and_damping, 2, 1);
     _ = solveFrame(base, 1);
     try testing.expect(c.motor_constraint_part[0].isActive());
-    c.twist_motor_state = @enumFromInt(7);
-    c.swing_motor_state = @enumFromInt(-3);
+    c.twist_motor_state = @fromBackingInt(@intCast(7));
+    c.swing_motor_state = @fromBackingInt(@intCast(-3));
     c.motor_constraint_part[0].total_lambda = 0.25;
     base.setupVelocityConstraint(1.0 / 60.0);
     try testing.expect(c.motor_constraint_part[0].isActive());

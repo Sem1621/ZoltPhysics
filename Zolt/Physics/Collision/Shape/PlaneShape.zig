@@ -1045,9 +1045,9 @@ test "PlaneShape: CollideSoftBodyVertices" {
     // The plane y = 1 moved up by 2: y = 3 in world space
     var positions = [_]Vec3{ Vec3.init(1, 2.5, 3), Vec3.init(1, 4, 3), Vec3.init(1, 6, 3), Vec3.init(3, 2, 3) };
     var inv_masses = [_]f32{ 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 4;
+    var planes: [4]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
     var penetrations: [4]f32 = .{ -math.flt_max, -math.flt_max, 0.5, -math.flt_max };
-    var indices = [_]i32{-1} ** 4;
+    var indices: [4]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     plane.asShape().collideSoftBodyVertices(Mat44.translation(Vec3.init(1, 2, 3)), Vec3.one(), &vertices, 4, 7);
 

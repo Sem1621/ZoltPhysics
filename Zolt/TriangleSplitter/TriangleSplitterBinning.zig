@@ -284,7 +284,7 @@ test "TriangleSplitterBinning" {
     try std.testing.expectEqual(@as(u32, 128), num_leaves);
 
     // Every triangle is still there exactly once
-    var seen = [_]bool{false} ** 128;
+    var seen: [128]bool = @splat(false);
     for (binning.base.sorted_triangle_idx.items) |idx| {
         try std.testing.expect(!seen[idx]);
         seen[idx] = true;

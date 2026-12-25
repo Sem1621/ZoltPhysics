@@ -59,7 +59,7 @@ pub const BodyAccess = struct {
 
     /// Check if we have permission
     pub fn checkRights(rights: Access, desired_rights: Access) bool {
-        return (@intFromEnum(rights) & @intFromEnum(desired_rights)) == @intFromEnum(desired_rights);
+        return (@backingInt(rights) & @backingInt(desired_rights)) == @backingInt(desired_rights);
     }
 
     /// Access to read/write velocities (a pointer to `void` when asserts are off)

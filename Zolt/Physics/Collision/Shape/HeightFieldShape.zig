@@ -3655,7 +3655,7 @@ test "HeightFieldShape: GetTrianglesStart / Next returns every triangle and cont
     // With a small buffer the walk is continued: a block that did not fit is visited again (Jolt's behavior), so every
     // triangle is returned at least once
     shape.getTrianglesStart(&context, AABox.biggest(), Vec3.zero(), Quat.identity(), Vec3.one());
-    var seen = [_]bool{false} ** (16 * 16 * 2);
+    var seen: [16 * 16 * 2]bool = @splat(false);
     var total: u32 = 0;
     while (true) {
         const count = shape.getTrianglesNext(&context, 32, vertices[0 .. 3 * 32], null);
@@ -3686,7 +3686,7 @@ test "HeightFieldShape: GetTrianglesStart / Next returns every triangle and cont
 
     // A box over block (0, 0) only: 4 calls return its 128 triangles, each one once, then the walk is done
     shape8.getTrianglesStart(&context, AABox.init(Vec3.init(0.5, -100, 0.5), Vec3.init(7.5, 100, 7.5)), Vec3.zero(), Quat.identity(), Vec3.one());
-    var seen8 = [_]u8{0} ** (16 * 16 * 2);
+    var seen8: [16 * 16 * 2]u8 = @splat(0);
     var counts: [5]u32 = undefined;
     for (&counts) |*count| {
         count.* = shape8.getTrianglesNext(&context, 32, vertices[0 .. 3 * 32], null);

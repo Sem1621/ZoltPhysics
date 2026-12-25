@@ -787,7 +787,7 @@ test "SkeletonMapper: initialize with a can map joint function, unmapped ragdoll
     try testing.expectEqual(@as(i32, 6), mapper.getMappedJointIdx(2));
 
     // mapReverse leaves the ragdoll joints that are not mapped alone
-    var out1 = [_]Mat44{Mat44.zero()} ** 4;
+    var out1: [4]Mat44 = @splat(Mat44.zero());
     mapper.mapReverse(&s.poses.pose2, &out1);
     try testing.expect(out1[1].eql(Mat44.zero()));
     try testing.expect(out1[3].eql(Mat44.zero()));
@@ -803,7 +803,7 @@ test "SkeletonMapper: lockTranslations" {
     defer mapper.deinit();
 
     // Can be used without initialize. A joint without a parent stores its model space translation.
-    var locked = [_]bool{false} ** 10;
+    var locked: [10]bool = @splat(false);
     locked[0] = true;
     locked[5] = true;
     s.poses.pose2[0] = Mat44.rotationTranslation(Quat.rotation(Vec3.axisY(), 1.0), Vec3.init(1, 2, 3));

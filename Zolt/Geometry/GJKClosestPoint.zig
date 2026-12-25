@@ -198,7 +198,7 @@ pub const GJKClosestPoint = struct {
             },
 
             4 => {
-                if (builtin.mode == .Debug) {
+                if (builtin.mode == .debug) {
                     @memset(std.mem.asBytes(point_a), 0xcd);
                     @memset(std.mem.asBytes(point_b), 0xcd);
                 }
@@ -331,7 +331,7 @@ pub const GJKClosestPoint = struct {
 
             // Test if we have a separation of more than max_dist_sq, in which case we terminate early
             if (dot < 0.0 and dot * dot > v_len_sq * max_dist_sq) {
-                if (builtin.mode == .Debug) {
+                if (builtin.mode == .debug) {
                     @memset(std.mem.asBytes(point_a), 0xcd);
                     @memset(std.mem.asBytes(point_b), 0xcd);
                 }

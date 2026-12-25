@@ -86,7 +86,7 @@ const StreamSample = extern struct {
 const StreamField = enum(u8) { u8_value, u16_value, u32_value, u64_value, i32_value, float_value, double_value, bool_value, enum_value, vec3, vec4, quat, mat44, float3, dvec3, dmat44, float_array, vec3_array, dvec3_array, dmat44_array, string, point_array, curve };
 const num_stream_fields = 23; // cNumStreamFields in CoreReference.cpp
 comptime {
-    std.debug.assert(@typeInfo(StreamField).@"enum".fields.len == num_stream_fields);
+    std.debug.assert(@typeInfo(StreamField).@"enum".field_names.len == num_stream_fields);
 }
 
 /// The C++ reference functions, see CoreReference.cpp
@@ -246,7 +246,7 @@ test "QuickSort / InsertionSort with equal keys" {
                 const repetitions: usize = if (pattern == .random and size <= 2048) 3 else 1;
                 for (0..repetitions) |_| {
                     fillSortElems(&rng, original[0..size], pattern, key_range);
-                    const input = .{ .size = size, .pattern = @intFromEnum(pattern), .key_range = key_range };
+                    const input = .{ .size = size, .pattern = @backingInt(pattern), .key_range = key_range };
 
                     @memcpy(zolt_items[0..size], original[0..size]);
                     @memcpy(jolt_items[0..size], original[0..size]);
@@ -450,7 +450,7 @@ test "HashCombine.hashCombine sequences and hashCombineArgs" {
         var seed = next64(&rng);
         const initial_seed = seed;
         for (types[0..count], values[0..count]) |*t, *v| {
-            t.* = @enumFromInt(rng.next() % 6);
+            t.* = @fromBackingInt(@intCast(rng.next() % 6));
             switch (t.*) {
                 .float => {
                     const f = anyFloat(&rng);
@@ -750,7 +750,7 @@ fn zoltWriteSample(s: *const StreamSample) ![]u8 {
     stream.write(s.float_value);
     stream.write(s.double_value);
     stream.write(s.bool_value);
-    stream.write(@as(StreamEnum, @enumFromInt(s.enum_value)));
+    stream.write(@as(StreamEnum, @fromBackingInt(@intCast(s.enum_value))));
     stream.write(Vec3.init(s.vec3[0], s.vec3[1], s.vec3[2]));
     stream.write(vec4(s.vec4));
     stream.write(Quat.fromVec4(vec4(s.quat)));
@@ -825,7 +825,7 @@ fn zoltReadSample(bytes: []const u8, s: *StreamSample, status: *[num_stream_fiel
     var e: StreamEnum = .a;
     stream.read(&e);
     Status.record(stream, status, &field);
-    s.enum_value = @intFromEnum(e);
+    s.enum_value = @backingInt(e);
 
     var v3 = Vec3.zero();
     stream.read(&v3);
@@ -932,14 +932,14 @@ fn zoltReadSample(bytes: []const u8, s: *StreamSample, status: *[num_stream_fiel
 /// Clear the values that are not defined after a failed read: Jolt reads a DMat44 into uninitialized locals and
 /// leaves new elements of Array<float / Vec3 / DVec3 / DMat44> uninitialized
 fn maskUndefinedValues(s: *StreamSample, status: *const [num_stream_fields]u8) void {
-    if (status[@intFromEnum(StreamField.dmat44)] != 0) {
+    if (status[@backingInt(StreamField.dmat44)] != 0) {
         s.dmat44_cols = @splat(0);
         s.dmat44_t = @splat(0);
     }
-    if (status[@intFromEnum(StreamField.float_array)] != 0) s.float_array = @splat(0);
-    if (status[@intFromEnum(StreamField.vec3_array)] != 0) s.vec3_array = @splat(@splat(0));
-    if (status[@intFromEnum(StreamField.dvec3_array)] != 0) s.dvec3_array = @splat(@splat(0));
-    if (status[@intFromEnum(StreamField.dmat44_array)] != 0) {
+    if (status[@backingInt(StreamField.float_array)] != 0) s.float_array = @splat(0);
+    if (status[@backingInt(StreamField.vec3_array)] != 0) s.vec3_array = @splat(@splat(0));
+    if (status[@backingInt(StreamField.dvec3_array)] != 0) s.dvec3_array = @splat(@splat(0));
+    if (status[@backingInt(StreamField.dmat44_array)] != 0) {
         s.dmat44_array_cols = @splat(@splat(0));
         s.dmat44_array_t = @splat(@splat(0));
     }

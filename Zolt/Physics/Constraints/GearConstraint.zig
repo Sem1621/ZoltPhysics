@@ -637,7 +637,7 @@ test "GearConstraint: local space settings" {
     defer context.destroyBodies(&bodies);
 
     // Local space: the axes are used as they are; any space value other than world space is local space
-    for ([_]ConstraintSpace{ .local_to_body_com, @enumFromInt(7) }) |space| {
+    for ([_]ConstraintSpace{ .local_to_body_com, @fromBackingInt(@intCast(7)) }) |space| {
         var settings = GearConstraintSettings.init(allocator);
         defer settings.asSettings().deinit();
         settings.space = space;

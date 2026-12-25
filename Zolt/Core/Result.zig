@@ -217,9 +217,9 @@ test "Result value semantics" {
 
     // Long texts are truncated instead of allocating
     var long: Result(u32) = .empty;
-    long.setErrorFmt("{s}{s}", .{ "x" ** 100, "y" ** 100 });
+    long.setErrorFmt("{s}{s}", .{ &@as([100]u8, @splat('x')), &@as([100]u8, @splat('y')) });
     try std.testing.expectEqual(@as(usize, ErrorString.capacity), long.getError().len);
-    long.setError("z" ** 200);
+    long.setError(&@as([200]u8, @splat('z')));
     try std.testing.expectEqual(@as(usize, ErrorString.capacity), long.getError().len);
 }
 

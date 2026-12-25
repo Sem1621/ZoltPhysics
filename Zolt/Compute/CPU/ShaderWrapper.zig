@@ -25,6 +25,7 @@ const Allocator = std.mem.Allocator;
 const Core = @import("../../Core/Core.zig");
 const virtual = @import("../../Core/Virtual.zig");
 const hlsl = @import("HLSLToCPP.zig");
+const Reflection = @import("../../Core/Reflection.zig");
 
 /// Wraps a compute shader to allow calling it from Zig
 pub const ShaderWrapper = struct {
@@ -94,7 +95,7 @@ pub const ShaderWrapper = struct {
 
             /// Bind a buffer to the shader: Jolt's `switch (HashString(inName))` over the bindings
             pub fn bind(self: *Self, name: []const u8, data: []align(16) u8) void {
-                inline for (@typeInfo(Shader.Bindings).@"struct".fields) |field| {
+                inline for (Reflection.structFields(Shader.Bindings)) |field| {
                     if (std.mem.eql(u8, name, field.name)) {
                         @field(self.bindings, field.name).bind(data);
                         return;
@@ -119,10 +120,10 @@ fn checkShader(comptime Shader: type) void {
     if (!@hasDecl(Shader, "Bindings")) @compileError(@typeName(Shader) ++ " must declare `pub const Bindings = struct { ... }`");
     if (!@hasDecl(Shader, "main") or @TypeOf(Shader.main) != fn (*Shader.Bindings, hlsl.uint3) void)
         @compileError(@typeName(Shader) ++ " must declare `pub fn main(b: *Bindings, tid: hlsl.uint3) void`");
-    for (@typeInfo(Shader.Bindings).@"struct".fields) |field| {
+    for (Reflection.structFields(Shader.Bindings)) |field| {
         if (!@hasDecl(field.type, "bind"))
             @compileError(@typeName(Shader) ++ ".Bindings." ++ field.name ++ " must be a hlsl.Constants, hlsl.Buffer or hlsl.RWBuffer");
-        if (field.defaultValue() == null)
+        if (field.attrs.defaultValue(field.type) == null)
             @compileError(@typeName(Shader) ++ ".Bindings." ++ field.name ++ " needs a default value (`= .{}`)");
     }
 }

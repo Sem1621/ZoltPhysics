@@ -6,6 +6,7 @@
 //! JPH_MAKE_HASHABLE / JPH_MAKE_HASH_STRUCT are replaced by a `getHash` method that calls `hashCombineArgs`.
 
 const std = @import("std");
+const Reflection = @import("Reflection.zig");
 
 /// Seed for FNV-1a
 pub const fnv1a_seed: u64 = 0xcbf29ce484222325;
@@ -122,7 +123,7 @@ pub fn hashCombine(seed: *u64, value: anytype) void {
 
 /// Hash all values of a tuple together (HashCombineArgs). `values` must be a non-empty tuple.
 pub fn hashCombineArgs(values: anytype) u64 {
-    const fields = @typeInfo(@TypeOf(values)).@"struct".fields;
+    const fields = Reflection.structFields(@TypeOf(values));
     if (fields.len == 0) @compileError("hashCombineArgs needs at least one value");
 
     // Prime the seed by hashing the first value

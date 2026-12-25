@@ -22,7 +22,7 @@ const BitsType = @Vector(4, u64);
 
 /// 3 component vector of doubles (stored as 4 vectors).
 /// Note that we keep the 4th component the same as the 3rd component to avoid divisions by zero when JPH_FLOATING_POINT_EXCEPTIONS_ENABLED defined
-pub const DVec3 = extern struct {
+pub const DVec3 = struct {
     /// Underlying vector type
     pub const Type = @Vector(4, f64);
 
@@ -409,12 +409,12 @@ pub const DVec3 = extern struct {
     // Zolt helpers (no Jolt equivalent)
 
     /// Convert to a vector of bools, a component is true when its highest bit (the sign bit) is set
-    pub fn toBools(self: DVec3) @Vector(4, bool) {
+    pub inline fn toBools(self: DVec3) @Vector(4, bool) {
         return (self.toBits() >> @splat(63)) != @as(BitsType, @splat(0));
     }
 
     /// Convert a vector of bools to a mask (true -> true_value, false -> false_value)
-    pub fn fromBools(b: @Vector(4, bool)) DVec3 {
+    pub inline fn fromBools(b: @Vector(4, bool)) DVec3 {
         return .{ .value = @select(f64, b, @as(Type, @splat(true_value)), @as(Type, @splat(false_value))) };
     }
 

@@ -60,6 +60,7 @@ const Constraint = @import("Constraints/Constraint.zig").Constraint;
 const SoftBodyUpdateContext = @import("SoftBody/SoftBodyUpdateContext.zig").SoftBodyUpdateContext;
 const IslandBuilder = @import("IslandBuilder.zig").IslandBuilder;
 const PhysicsSystem = @import("PhysicsSystem.zig").PhysicsSystem;
+const Reflection = @import("../Core/Reflection.zig");
 
 /// @cond INTERNAL
 /// Internal information used during the PhysicsSystem::Update call
@@ -433,8 +434,8 @@ fn holdsPaddedAtomics(comptime T: type) bool {
         return true;
     return switch (@typeInfo(T)) {
         .array => |info| holdsPaddedAtomics(info.child),
-        .@"struct" => |info| for (info.fields) |field| {
-            if (holdsPaddedAtomics(field.type))
+        .@"struct" => |info| for (info.field_types) |Field| {
+            if (holdsPaddedAtomics(Field))
                 break true;
         } else false,
         else => false,
@@ -456,7 +457,7 @@ fn appendDataRanges(comptime ranges: []const DataRange, comptime T: type, compti
             .array => |info| for (0..info.len) |i| {
                 result = appendDataRanges(result, info.child, begin + i * @sizeOf(info.child), name ++ std.fmt.comptimePrint("[{d}]", .{i}));
             },
-            .@"struct" => |info| for (info.fields) |field| {
+            .@"struct" => for (Reflection.structFields(T)) |field| {
                 const field_begin = begin + @offsetOf(T, field.name);
                 const field_name = name ++ "." ++ field.name;
                 if (isPaddedAtomicType(T)) {
@@ -477,7 +478,7 @@ fn dataRanges(comptime T: type) []const DataRange {
     comptime {
         @setEvalBranchQuota(100_000);
         var ranges: []const DataRange = &.{};
-        for (@typeInfo(T).@"struct".fields) |field|
+        for (Reflection.structFields(T)) |field|
             ranges = appendDataRanges(ranges, field.type, @offsetOf(T, field.name), field.name);
         const result = ranges[0..ranges.len].*;
         return &result;

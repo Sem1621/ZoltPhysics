@@ -333,7 +333,7 @@ const ShapeFilterImpl = struct {
     pub fn shouldCollide(self: *const @This(), shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         const body = self.base.body_id2.getIndexAndSequenceNumber();
         self.log.add(1);
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
         self.log.add(body);
         return !reject(self.reject_modulus, sub_shape_id_of_shape2.getValue() ^ body);
@@ -342,9 +342,9 @@ const ShapeFilterImpl = struct {
     pub fn shouldCollidePair(self: *const @This(), shape1: *const Shape, sub_shape_id_of_shape1: SubShapeID, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         const body = self.base.body_id2.getIndexAndSequenceNumber();
         self.log.add(2);
-        self.log.add(@intFromEnum(shape1.getSubType()));
+        self.log.add(@backingInt(shape1.getSubType()));
         self.log.add(sub_shape_id_of_shape1.getValue());
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
         self.log.add(body);
         return !reject(self.reject_modulus, sub_shape_id_of_shape1.getValue() *% 0x85ebca6b +% (sub_shape_id_of_shape2.getValue() ^ body));
@@ -399,7 +399,7 @@ const Writer = struct {
                     }
                 }
                 s.u(index);
-                s.u(@intFromEnum(result.shape.get().?.getSubType()));
+                s.u(@backingInt(result.shape.get().?.getSubType()));
                 s.r3(result.shape_position_com);
                 s.q(result.shape_rotation);
                 s.v3(result.getShapeScale());
@@ -560,7 +560,7 @@ const ZoltWorld = struct {
         // Create every body, add the first half one by one and the second half as a batch
         const bi = self.system.getBodyInterfaceNoLockMut();
         for (bodies) |b| {
-            var settings = BodyCreationSettings.initWithShape(built.?.shape(b.node), rvec3(b.position), quat(b.rotation), @enumFromInt(b.motion_type), @intCast(b.object_layer));
+            var settings = BodyCreationSettings.initWithShape(built.?.shape(b.node), rvec3(b.position), quat(b.rotation), @fromBackingInt(@intCast(b.motion_type)), @intCast(b.object_layer));
             defer settings.deinit();
             settings.user_data = b.user_data;
             const body = (try bi.createBody(&settings)) orelse return error.OutOfBodies;
@@ -617,7 +617,7 @@ fn zoltQuery(allocator: Allocator, world: *ZoltWorld, built: *const pw.Built, q:
     const filters: NarrowPhaseQuery.QueryFilters = .{ .broad_phase_layer_filter = broad_phase_filter, .object_layer_filter = object_filter, .body_filter = body_filter, .shape_filter = shape_filter };
 
     s.u(marker_query);
-    s.u(@intFromEnum(q.kind));
+    s.u(@backingInt(q.kind));
     switch (q.kind) {
         .ray => {
             var hit: RayCastResult = .{};
@@ -805,7 +805,7 @@ fn createWorlds(allocator: Allocator, built: *pw.Built, gen: *Gen, cmp: *pw.Comp
                 .rotation = arr4(gen.rotation()),
                 .node = entry.node,
                 .object_layer = body_layers[gen.index(body_layers.len)],
-                .motion_type = @intFromEnum(motion_type),
+                .motion_type = @backingInt(motion_type),
                 .user_data = @intCast(worlds.bodies.items.len),
             });
             try worlds.in_world.append(allocator, true);
@@ -955,7 +955,7 @@ fn randomQuery(gen: *Gen, worlds: *const Worlds, kind: QueryKind) NpqQuery {
 }
 
 /// Run `per_kind` random queries of every kind on both worlds and compare the streams
-fn runQueries(allocator: Allocator, worlds: *Worlds, gen: *Gen, buffer: []u32, per_kind: usize, cmp: *pw.Comparison, stats: *[@typeInfo(QueryKind).@"enum".fields.len]usize) !void {
+fn runQueries(allocator: Allocator, worlds: *Worlds, gen: *Gen, buffer: []u32, per_kind: usize, cmp: *pw.Comparison, stats: *[@typeInfo(QueryKind).@"enum".field_names.len]usize) !void {
     var s: Stream = .{ .allocator = allocator };
     defer s.deinit();
     for (0..per_kind) |_| {
@@ -976,7 +976,7 @@ fn runQueries(allocator: Allocator, worlds: *Worlds, gen: *Gen, buffer: []u32, p
             cmp.check(@tagName(kind), q, s.values.items, jolt_values);
 
             // Count the queries that found something
-            stats[@intFromEnum(kind)] += @intFromBool(num_results > 0);
+            stats[@backingInt(kind)] += @intFromBool(num_results > 0);
         }
     }
 }
@@ -1001,8 +1001,8 @@ test "NarrowPhaseQuery parity: every query on a world of every shape type" {
     var worlds = try createWorlds(allocator, built, &gen, &cmp);
     defer worlds.deinit();
 
-    const per_kind: usize = if (builtin.mode == .Debug) 600 else 3000;
-    var stats: [@typeInfo(QueryKind).@"enum".fields.len]usize = @splat(0);
+    const per_kind: usize = if (builtin.mode == .debug) 600 else 3000;
+    var stats: [@typeInfo(QueryKind).@"enum".field_names.len]usize = @splat(0);
     const num_bodies: u32 = @intCast(worlds.bodies.items.len);
 
     // Round 1: the world as it was created
@@ -1052,7 +1052,7 @@ test "NarrowPhaseQuery parity: every query on a world of every shape type" {
     // Every kind of query finds something (the inputs reach the narrow phase)
     for (stats, 0..) |n, kind| {
         if (n < per_kind / 2) {
-            std.debug.print("NarrowPhaseQuery parity: only {d} {s} queries with hits\n", .{ n, @tagName(@as(QueryKind, @enumFromInt(kind))) });
+            std.debug.print("NarrowPhaseQuery parity: only {d} {s} queries with hits\n", .{ n, @tagName(@as(QueryKind, @fromBackingInt(@intCast(kind)))) });
             return error.TestUnexpectedResult;
         }
     }
@@ -1085,7 +1085,7 @@ fn randomEstimateBody(gen: *Gen) NpqEstimateBody {
         .inertia = arr3(gen.vec(0.5, 5)),
         .inertia_rotation = arr4(gen.rotation()),
         .inertia_multiplier = if (gen.chance(70)) 1.0 else gen.float(0.5, 2.0),
-        .motion_type = @intFromEnum(motion_type),
+        .motion_type = @backingInt(motion_type),
         .allowed_dofs = allowed_dofs,
         .override_mass = gen.index(3),
     };
@@ -1132,14 +1132,14 @@ fn zoltEstimate(world: *ZoltWorld, in: *const NpqEstimateInput, s: *Stream) !voi
     var bodies: [2]*Body = undefined;
     for (&bodies, 0..) |*body, i| {
         const b = if (i == 0) &in.body1 else &in.body2;
-        var settings = BodyCreationSettings.initWithShape((try BoxShape.create(allocator, vec3(b.half_extent), .{})).asShape(), rvec3(b.position), quat(b.rotation), @enumFromInt(b.motion_type), Layers.moving);
+        var settings = BodyCreationSettings.initWithShape((try BoxShape.create(allocator, vec3(b.half_extent), .{})).asShape(), rvec3(b.position), quat(b.rotation), @fromBackingInt(@intCast(b.motion_type)), Layers.moving);
         defer settings.deinit();
         settings.allowed_dofs = @bitCast(@as(u8, @intCast(b.allowed_dofs)));
-        settings.override_mass_properties = @enumFromInt(b.override_mass);
+        settings.override_mass_properties = @fromBackingInt(@intCast(b.override_mass));
         settings.mass_properties_override.mass = b.mass;
         settings.mass_properties_override.inertia = Mat44.rotationQuat(quat(b.inertia_rotation)).mul(Mat44.scaleVec3(vec3(b.inertia))).mul(Mat44.rotationQuat(quat(b.inertia_rotation)).transposed());
         settings.inertia_multiplier = b.inertia_multiplier;
-        if (b.motion_type != @intFromEnum(MotionType.static)) {
+        if (b.motion_type != @backingInt(MotionType.static)) {
             settings.linear_velocity = vec3(b.linear_velocity);
             settings.angular_velocity = vec3(b.angular_velocity);
         }
@@ -1195,7 +1195,7 @@ test "NarrowPhaseQuery parity: EstimateCollisionResponse" {
     var cmp: pw.Comparison = .{ .name = "EstimateCollisionResponse parity" };
     var s: Stream = .{ .allocator = allocator };
     defer s.deinit();
-    const iterations: usize = if (builtin.mode == .Debug) 20000 else 100000;
+    const iterations: usize = if (builtin.mode == .debug) 20000 else 100000;
     var num_moving_pairs: usize = 0;
     for (0..iterations) |_| {
         const in = randomEstimate(&gen);
@@ -1209,7 +1209,7 @@ test "NarrowPhaseQuery parity: EstimateCollisionResponse" {
             }
         }{ .w = jolt_world, .in = &in });
         cmp.check("estimate", .{ in.num_points, in.num_iterations, in.body1.motion_type, in.body2.motion_type }, s.values.items, jolt_values);
-        num_moving_pairs += @intFromBool(in.body1.motion_type == @intFromEnum(MotionType.dynamic) and in.body2.motion_type == @intFromEnum(MotionType.dynamic));
+        num_moving_pairs += @intFromBool(in.body1.motion_type == @backingInt(MotionType.dynamic) and in.body2.motion_type == @backingInt(MotionType.dynamic));
     }
     try std.testing.expect(num_moving_pairs > iterations / 20);
     try cmp.finish();

@@ -152,7 +152,7 @@ const assets = [_]Asset{
     .{ .path = "Assets/terrain2.bof", .class_name = "PhysicsScene" },
 };
 
-const debug = builtin.mode == .Debug;
+const debug = builtin.mode == .debug;
 
 /// Z2 on an asset with more allocations tests this many of them
 const max_asset_runs: usize = if (debug) 64 else 256;
@@ -258,12 +258,27 @@ fn destroy(allocator: Allocator, object: ObjectStreamIn.MainObject) void {
     object.rtti.destructObject(object.instance, allocator);
 }
 
+/// std.testing.allocator without resize and remap. Whether a large block can grow in place depends on the addresses
+/// that the heap hands out, so with them the runs of a sweep would not all allocate the same number of blocks
+const NoResizeAllocator = struct {
+    const vtable: Allocator.VTable = .{ .alloc = alloc, .resize = Allocator.noResize, .remap = Allocator.noRemap, .free = free };
+    const allocator: Allocator = .{ .ptr = undefined, .vtable = &vtable };
+
+    fn alloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        return std.testing.allocator.rawAlloc(len, alignment, ret_addr);
+    }
+
+    fn free(_: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        std.testing.allocator.rawFree(memory, alignment, ret_addr);
+    }
+};
+
 /// std.testing.checkAllAllocationFailures with at most `max_runs` failing runs, spread evenly over the allocations
 /// (null: one run per allocation)
 fn checkAllocationFailures(comptime test_fn: anytype, args: anytype, max_runs: ?usize) !void {
     // Count the allocations of a run that succeeds
     const count = blk: {
-        var failing: std.testing.FailingAllocator = .init(std.testing.allocator, .{});
+        var failing: std.testing.FailingAllocator = .init(NoResizeAllocator.allocator, .{});
         try @call(.auto, test_fn, .{failing.allocator()} ++ args);
         break :blk failing.alloc_index;
     };
@@ -271,7 +286,7 @@ fn checkAllocationFailures(comptime test_fn: anytype, args: anytype, max_runs: ?
     const runs = if (max_runs) |m| @min(m, count) else count;
     for (0..runs) |run| {
         const fail_index = run * count / runs;
-        var failing: std.testing.FailingAllocator = .init(std.testing.allocator, .{ .fail_index = fail_index });
+        var failing: std.testing.FailingAllocator = .init(NoResizeAllocator.allocator, .{ .fail_index = fail_index });
         if (@call(.auto, test_fn, .{failing.allocator()} ++ args)) |_| {
             return if (failing.has_induced_failure) error.SwallowedOutOfMemoryError else error.NondeterministicMemoryUsage;
         } else |err| switch (err) {

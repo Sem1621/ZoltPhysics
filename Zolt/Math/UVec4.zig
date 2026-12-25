@@ -8,7 +8,7 @@ const Vec4 = @import("Vec4.zig").Vec4;
 
 /// Vector of 4 32 bit unsigned integers. Also used as a mask for the comparison functions of
 /// Vec3 / Vec4, where "true" means that the highest bit of a component is set.
-pub const UVec4 = extern struct {
+pub const UVec4 = struct {
     pub const Type = @Vector(4, u32);
 
     value: Type,
@@ -160,7 +160,7 @@ pub const UVec4 = extern struct {
 
     /// Swizzle the elements in the vector
     pub fn swizzle(self: UVec4, comptime sx: Swizzle, comptime sy: Swizzle, comptime sz: Swizzle, comptime sw: Swizzle) UVec4 {
-        return .{ .value = @shuffle(u32, self.value, undefined, @Vector(4, i32){ @intFromEnum(sx), @intFromEnum(sy), @intFromEnum(sz), @intFromEnum(sw) }) };
+        return .{ .value = @shuffle(u32, self.value, undefined, @Vector(4, i32){ @backingInt(sx), @backingInt(sy), @backingInt(sz), @backingInt(sw) }) };
     }
 
     /// Component wise multiplication of two integer vectors (stores low 32 bits of result only) (operator *)
@@ -354,7 +354,13 @@ pub const UVec4 = extern struct {
         std.Target.x86.featureSetHas(builtin.cpu.features, .ssse3);
 
     /// _mm_shuffle_epi8 (pshufb), only referenced when `use_pshufb`
-    extern fn @"llvm.x86.ssse3.pshuf.b.128"(@Vector(16, u8), @Vector(16, u8)) @Vector(16, u8);
+    extern fn @"llvm.x86.ssse3.pshuf.b.128"(@Vector(16, u8), @Vector(16, u8)) callconv(pshufb_callconv) @Vector(16, u8);
+
+    /// The C convention of x86_64 Windows passes a vector by pointer, which the intrinsic does not take
+    const pshufb_callconv: std.builtin.CallingConvention = if (builtin.cpu.arch == .x86_64 and builtin.os.tag == .windows)
+        .{ .x86_64_sysv = .{} }
+    else
+        .c;
 
     /// The byte shuffles of shiftComponents4Minus for count 0 .. 4 (sFourMinusXShuffle)
     const four_minus_x_shuffle: [5]Type align(16) = .{
@@ -372,12 +378,12 @@ pub const UVec4 = extern struct {
     // Zolt helpers (no Jolt equivalent)
 
     /// Convert to a vector of bools, a component is true when its highest bit is set
-    pub fn toBools(self: UVec4) @Vector(4, bool) {
+    pub inline fn toBools(self: UVec4) @Vector(4, bool) {
         return (self.value & @as(Type, @splat(0x80000000))) != @as(Type, @splat(0));
     }
 
     /// Convert a vector of bools to a mask (true -> 0xffffffff, false -> 0)
-    pub fn fromBools(b: @Vector(4, bool)) UVec4 {
+    pub inline fn fromBools(b: @Vector(4, bool)) UVec4 {
         return .{ .value = @select(u32, b, @as(Type, @splat(0xffffffff)), @as(Type, @splat(0))) };
     }
 

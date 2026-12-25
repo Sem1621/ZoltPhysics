@@ -59,7 +59,7 @@ pub fn defaultKeyEqual(comptime Key: type) fn (Key, Key) bool {
             switch (@typeInfo(Key)) {
                 .@"struct", .@"union", .@"enum" => if (comptime @hasDecl(Key, "eql")) {
                     // eql can take the other value by value or by pointer
-                    const Other = @typeInfo(@TypeOf(Key.eql)).@"fn".params[1].type.?;
+                    const Other = @typeInfo(@TypeOf(Key.eql)).@"fn".param_types[1].?;
                     if (comptime @typeInfo(Other) == .pointer)
                         return a.eql(&b)
                     else

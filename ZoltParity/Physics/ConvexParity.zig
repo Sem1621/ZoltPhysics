@@ -815,7 +815,7 @@ test "Convex parity: support functions of every mode" {
         const convex = shape.get().?.cast(ConvexShape);
         for ([_]ConvexShape.SupportMode{ .exclude_convex_radius, .include_convex_radius, .default }) |mode| {
             var jolt_points: [8 * 3]f32 = @splat(0);
-            const jolt_radius = jolt.jolt_convex_shape_support(&desc, @intFromEnum(mode), &scale, &directions, 8, &jolt_points);
+            const jolt_radius = jolt.jolt_convex_shape_support(&desc, @backingInt(mode), &scale, &directions, 8, &jolt_points);
             var buffer: ConvexShape.SupportBuffer = .{};
             const support = convex.getSupportFunction(mode, &buffer, vec3(scale));
             var zolt_points: [8 * 3]f32 = @splat(0);

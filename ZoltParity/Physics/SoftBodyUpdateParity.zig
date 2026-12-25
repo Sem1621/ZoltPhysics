@@ -43,6 +43,7 @@ const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
 const ParityHooks = @import("../ParityHooks.zig");
 const TestLayers = @import("test_layers");
+const Reflection = zolt.Reflection;
 
 const Allocator = std.mem.Allocator;
 const expect = std.testing.expect;
@@ -331,7 +332,7 @@ const Listener = struct {
         t.f32v(settings.inv_mass_scale2);
         t.f32v(settings.inv_inertia_scale2);
         t.boolean(settings.is_sensor);
-        t.u32v(@intFromEnum(result));
+        t.u32v(@backingInt(result));
         self.coverage.validate_calls += 1;
         if (result == .reject_contact) self.coverage.rejected += 1;
         if (settings.is_sensor) self.coverage.sensor_validates += 1;
@@ -573,7 +574,7 @@ fn dumpLeafShapes(t: *Transcript, shapes: []const SoftBodyMotionProperties.LeafS
     for (shapes) |*l| {
         dumpMat(t, l.transform, 4);
         t.v3(l.scale);
-        t.u32v(@intFromEnum(l.shape.get().?.getSubType()));
+        t.u32v(@backingInt(l.shape.get().?.getSubType()));
     }
 }
 
@@ -587,7 +588,7 @@ fn dumpColliding(t: *Transcript, mp: *const SoftBodyMotionProperties, sensor_con
         const item: u32 = @intCast(i);
         t.label("staged colliding shape", item);
         t.u32v(cs.body_id.getIndexAndSequenceNumber());
-        t.u32v(@intFromEnum(cs.motion_type));
+        t.u32v(@backingInt(cs.motion_type));
         dumpMat(t, cs.center_of_mass_transform, 4);
         t.f32v(cs.friction);
         t.f32v(cs.restitution);
@@ -675,7 +676,7 @@ fn stagedUpdate(t: *Transcript, mp: *SoftBodyMotionProperties, delta_time: f32, 
     }
     t.label("staged stage 1", 0);
     t.u32v(tag_staged | 1);
-    t.u32v(@intFromEnum(context.state.load(.acquire)));
+    t.u32v(@backingInt(context.state.load(.acquire)));
     for (mp.getVertices(), 0..) |*v, i| {
         t.label("staged vertex collision", @intCast(i));
         dumpVertexCollision(t, v);
@@ -696,7 +697,7 @@ fn stagedUpdate(t: *Transcript, mp: *SoftBodyMotionProperties, delta_time: f32, 
     t.label("staged stage 2", 0);
     t.u32v(tag_staged | 2);
     t.v3(context.delta_position);
-    t.u32v(@intFromEnum(context.can_sleep));
+    t.u32v(@backingInt(context.can_sleep));
     dumpColliding(t, mp, true);
     for (mp.colliding_shapes.items) |*cs| {
         if (cs.update_velocities) coverage.staged_pushed += 1;
@@ -749,7 +750,7 @@ fn zoltRun(allocator: Allocator, c: *const Case, t: *Transcript, coverage: *Cove
         bi.destroyBody(id);
     };
     for (c.bodies.items) |*d| {
-        var s: BodyCreationSettings = .initWithSettings(try makeShapeSettings(allocator, d, c.triangles.items), loadR3(&d.position), loadQuat(&d.rotation), @enumFromInt(d.motion_type), @intCast(d.object_layer));
+        var s: BodyCreationSettings = .initWithSettings(try makeShapeSettings(allocator, d, c.triangles.items), loadR3(&d.position), loadQuat(&d.rotation), @fromBackingInt(@intCast(d.motion_type)), @intCast(d.object_layer));
         defer s.deinit();
         s.linear_velocity = load3(&d.linear_velocity);
         s.angular_velocity = load3(&d.angular_velocity);
@@ -760,7 +761,7 @@ fn zoltRun(allocator: Allocator, c: *const Case, t: *Transcript, coverage: *Cove
         s.collision_group = makeCollisionGroup(d.group, group_filter.asGroupFilter());
         const body = (try bi.createBody(&s)) orelse return error.NoBody;
         try bodies.append(allocator, body);
-        try bi.addBody(body.getID(), if (d.motion_type == @intFromEnum(zolt.MotionType.static)) .dont_activate else .activate);
+        try bi.addBody(body.getID(), if (d.motion_type == @backingInt(zolt.MotionType.static)) .dont_activate else .activate);
     }
 
     // The soft body
@@ -1110,7 +1111,7 @@ fn genBody(allocator: Allocator, g: *Gen, c: *Case, index: usize) !RigidBody {
         .params = @splat(0),
         .linear_velocity = @splat(0),
         .angular_velocity = @splat(0),
-        .shape = @enumFromInt(g.int(0, 5)),
+        .shape = @fromBackingInt(@intCast(g.int(0, 5))),
         .motion_type = g.int(0, 2),
         .is_sensor = 0,
         .object_layer = 0,
@@ -1348,7 +1349,7 @@ const Coverage = struct {
     partial_batches: u32 = 0,
     /// Cases with several parallel groups and a non-empty non-parallel group
     parallel_and_serial_groups: u32 = 0,
-    kinds: [@typeInfo(Kind).@"enum".fields.len]u32 = @splat(0),
+    kinds: [@typeInfo(Kind).@"enum".field_names.len]u32 = @splat(0),
     bytes: usize = 0,
 };
 
@@ -1377,7 +1378,7 @@ fn runCase(allocator: Allocator, c: *const Case, index: usize, coverage: *Covera
 
     coverage.cases += 1;
     coverage.bytes += size;
-    coverage.kinds[@intFromEnum(c.kind)] += 1;
+    coverage.kinds[@backingInt(c.kind)] += 1;
     if (c.num_vertices > 64 and c.num_vertices % 64 != 0) coverage.partial_batches += 1;
     if (c.num_update_groups > 2 and !c.non_parallel_group_empty) coverage.parallel_and_serial_groups += 1;
 }
@@ -1425,9 +1426,9 @@ test "SoftBodyUpdate parity: customUpdate and skinVertices of cubes, cloths, sph
     const allocator = std.testing.allocator;
     var coverage: Coverage = .{};
     var g: Gen = .{ .rng = .{ .state = 0x50F7B0D4 } };
-    inline for (@typeInfo(Kind).@"enum".fields, 0..) |field, k| {
+    inline for (Reflection.enumFields(Kind), 0..) |field, k| {
         for (0..cases_per_kind[k]) |i| {
-            var c = try generate(allocator, &g, @enumFromInt(field.value));
+            var c = try generate(allocator, &g, @fromBackingInt(@intCast(field.value)));
             defer c.deinit(allocator);
             try runCase(allocator, &c, i, &coverage, &transcript_buffer);
         }

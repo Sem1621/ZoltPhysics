@@ -1183,10 +1183,10 @@ test "TaperedCylinderShape: CollideSoftBodyVertices (every region)" {
     const transform = Mat44.rotationTranslation(Quat.rotation(Vec3.axisX(), 0.5 * math.pi), Vec3.init(0, 0, 5));
     var positions: [cases.len]Vec3 = undefined;
     for (cases, 0..) |c, i| positions[i] = transform.mulVec3(c.position);
-    var inv_masses = [_]f32{1} ** cases.len;
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** cases.len;
-    var penetrations = [_]f32{-math.flt_max} ** cases.len;
-    var indices = [_]i32{-1} ** cases.len;
+    var inv_masses: [cases.len]f32 = @splat(1);
+    var planes: [cases.len]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [cases.len]f32 = @splat(-math.flt_max);
+    var indices: [cases.len]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     shape.collideSoftBodyVertices(transform, Vec3.one(), &vertices, cases.len, 2);
 
@@ -1286,7 +1286,7 @@ test "TaperedCylinderShape: binary state, restoreFromBinaryState and the registr
     const functions = ShapeFunctions.get(.tapered_cylinder);
     try testing.expect(functions.construct != null);
     try testing.expect(functions.color.eql(Color.green));
-    try testing.expect(RegisterTypes.registry.shape_functions[@intFromEnum(ShapeSubType.tapered_cylinder)].construct == functions.construct);
+    try testing.expect(RegisterTypes.registry.shape_functions[@backingInt(ShapeSubType.tapered_cylinder)].construct == functions.construct);
 }
 
 test "TaperedCylinderShape: every creation path that allocates reports out of memory" {

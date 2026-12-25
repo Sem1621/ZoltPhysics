@@ -184,28 +184,28 @@ pub const BodyManager = struct {
 
         /// The slot of a body
         pub fn fromBody(body: *Body) BodySlot {
-            return @enumFromInt(@intFromPtr(body));
+            return @fromBackingInt(@intCast(@intFromPtr(body)));
         }
 
         /// Test if a body pointer is valid (sIsValidBodyPointer)
         pub fn isValidBodyPointer(self: BodySlot) bool {
-            return (@intFromEnum(self) & is_freed_body) == 0;
+            return (@backingInt(self) & is_freed_body) == 0;
         }
 
         /// The body (the slot must be valid)
         pub fn getBody(self: BodySlot) *Body {
             std.debug.assert(self.isValidBodyPointer());
-            return @ptrFromInt(@intFromEnum(self));
+            return @ptrFromInt(@backingInt(self));
         }
 
         /// A freed slot that links to the freed slot `index`: `(index << cFreedBodyIndexShift) | cIsFreedBody`
         fn fromFreedIndex(index: usize) BodySlot {
-            return @enumFromInt((index << freed_body_index_shift) | is_freed_body);
+            return @fromBackingInt(@intCast((index << freed_body_index_shift) | is_freed_body));
         }
 
         /// The index that a freed slot links to (`uintptr_t(slot) >> cFreedBodyIndexShift`)
         fn freedIndex(self: BodySlot) usize {
-            return @intFromEnum(self) >> freed_body_index_shift;
+            return @backingInt(self) >> freed_body_index_shift;
         }
     };
 
@@ -802,7 +802,7 @@ pub const BodyManager = struct {
 
             if (self.body_id_free_list_start != .free_list_end) {
                 // Pop an item from the freelist
-                std.debug.assert((@intFromEnum(self.body_id_free_list_start) & is_freed_body) != 0);
+                std.debug.assert((@backingInt(self.body_id_free_list_start) & is_freed_body) != 0);
                 idx = @intCast(self.body_id_free_list_start.freedIndex());
                 std.debug.assert(!self.bodies[idx].isValidBodyPointer());
                 self.body_id_free_list_start = self.bodies[idx];
@@ -926,7 +926,7 @@ pub const BodyManager = struct {
                 out[i] = body;
         }
 
-        if (builtin.mode == .Debug and Core.enable_asserts)
+        if (builtin.mode == .debug and Core.enable_asserts)
             self.validateFreeList();
     }
 
@@ -951,7 +951,7 @@ pub const BodyManager = struct {
             self.deleteBody(body);
         }
 
-        if (builtin.mode == .Debug and Core.enable_asserts)
+        if (builtin.mode == .debug and Core.enable_asserts)
             self.validateFreeList();
     }
 
@@ -1059,20 +1059,20 @@ pub const BodyManager = struct {
         var lock: UniqueLock(Mutex) = .init(&self.mutableFields().active_bodies_mutex, self.io, self, .active_bodies_list);
         defer lock.deinit();
 
-        const active_bodies = self.active_bodies[@intFromEnum(body_type)];
-        const num_active_bodies = self.num_active_bodies[@intFromEnum(body_type)].load(.monotonic);
+        const active_bodies = self.active_bodies[@backingInt(body_type)];
+        const num_active_bodies = self.num_active_bodies[@backingInt(body_type)].load(.monotonic);
         out_body_ids.clearRetainingCapacity();
         try out_body_ids.appendSlice(allocator, active_bodies[0..num_active_bodies]);
     }
 
     /// Get the list of active bodies. Note: Not thread safe. The active bodies list can change at any moment.
     pub fn getActiveBodiesUnsafe(self: *const BodyManager, body_type: BodyType) [*]const BodyID {
-        return self.active_bodies[@intFromEnum(body_type)].ptr;
+        return self.active_bodies[@backingInt(body_type)].ptr;
     }
 
     /// Get the number of active bodies.
     pub fn getNumActiveBodies(self: *const BodyManager, body_type: BodyType) u32 {
-        return self.num_active_bodies[@intFromEnum(body_type)].load(.acquire);
+        return self.num_active_bodies[@backingInt(body_type)].load(.acquire);
     }
 
     /// Get the number of active bodies that are using continuous collision detection
@@ -1781,7 +1781,7 @@ pub const BodyManager = struct {
 
     /// Validate if the cached bounding boxes are correct for all active bodies (JPH_DEBUG)
     pub fn validateActiveBodyBounds(self: *BodyManager) void {
-        if (builtin.mode != .Debug) return;
+        if (builtin.mode != .debug) return;
 
         var lock: UniqueLock(Mutex) = .init(&self.mutableFields().active_bodies_mutex, self.io, self, .active_bodies_list);
         defer lock.deinit();
@@ -1836,7 +1836,7 @@ pub const BodyManager = struct {
     /// Add a single body to mActiveBodies, note doesn't lock the active body mutex!
     fn addBodyToActiveBodies(self: *BodyManager, body: *Body) void {
         // Select the correct array to use
-        const body_type = @intFromEnum(body.getBodyType());
+        const body_type = @backingInt(body.getBodyType());
         const num_active_bodies = &self.num_active_bodies[body_type];
         const active_bodies = self.active_bodies[body_type];
 
@@ -1855,7 +1855,7 @@ pub const BodyManager = struct {
     /// Remove a single body from mActiveBodies, note doesn't lock the active body mutex!
     fn removeBodyFromActiveBodies(self: *BodyManager, body: *Body) void {
         // Select the correct array to use
-        const body_type = @intFromEnum(body.getBodyType());
+        const body_type = @backingInt(body.getBodyType());
         const num_active_bodies = &self.num_active_bodies[body_type];
         const active_bodies = self.active_bodies[body_type];
 
@@ -1908,7 +1908,7 @@ pub const BodyManager = struct {
         var num_freed: usize = 0;
         var start = self.body_id_free_list_start;
         while (start != .free_list_end) : (start = self.bodies[start.freedIndex()]) {
-            std.debug.assert((@intFromEnum(start) & is_freed_body) != 0);
+            std.debug.assert((@backingInt(start) & is_freed_body) != 0);
             num_freed += 1;
         }
         std.debug.assert(self.num_bodies == self.bodies_size.raw - num_freed);

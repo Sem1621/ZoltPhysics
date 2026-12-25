@@ -87,7 +87,7 @@ const Record = struct {
     penetration_depth: f32 = 0.0,
 
     fn lessThan(_: void, a: Record, b: Record) bool {
-        if (a.kind != b.kind) return @intFromEnum(a.kind) < @intFromEnum(b.kind);
+        if (a.kind != b.kind) return @backingInt(a.kind) < @backingInt(b.kind);
         if (!a.body1.eql(b.body1)) return a.body1.lessThan(b.body1);
         if (!a.body2.eql(b.body2)) return a.body2.lessThan(b.body2);
         if (a.sub_shape_id1 != b.sub_shape_id1) return a.sub_shape_id1 < b.sub_shape_id1;

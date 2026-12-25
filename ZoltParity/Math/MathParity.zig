@@ -1451,8 +1451,8 @@ const rounding_modes = [_]half_float.RoundingMode{ .round_to_neg_inf, .round_to_
 fn checkFromFloat(checkers: *[2][rounding_modes.len]Checker, v: f32) void {
     inline for (rounding_modes, 0..) |mode, m| {
         const result = canonicalHalf(half_float.fromFloat(mode, v));
-        checkers[0][m].check(v, result, canonicalHalf(jolt.jolt_half_from_float(v, @intFromEnum(mode))));
-        checkers[1][m].check(v, result, canonicalHalf(jolt.jolt_half_from_float_fallback(v, @intFromEnum(mode))));
+        checkers[0][m].check(v, result, canonicalHalf(jolt.jolt_half_from_float(v, @backingInt(mode))));
+        checkers[1][m].check(v, result, canonicalHalf(jolt.jolt_half_from_float_fallback(v, @backingInt(mode))));
     }
 }
 

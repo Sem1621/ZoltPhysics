@@ -163,11 +163,11 @@ const BodyWorld = struct {
     fn createBody(self: *BodyWorld, d: *const DRBodyDesc) !*Body {
         const position = RVec3.init(d.position[0], d.position[1], d.position[2]);
         const rotation = Quat.init(d.rotation[0], d.rotation[1], d.rotation[2], d.rotation[3]);
-        var settings = BodyCreationSettings.initWithShape(self.built.shape(d.shape), position, rotation, @enumFromInt(d.motion_type), 0);
+        var settings = BodyCreationSettings.initWithShape(self.built.shape(d.shape), position, rotation, @fromBackingInt(@intCast(d.motion_type)), 0);
         defer settings.deinit();
         settings.linear_velocity = Vec3.init(d.linear_velocity[0], d.linear_velocity[1], d.linear_velocity[2]);
         settings.angular_velocity = Vec3.init(d.angular_velocity[0], d.angular_velocity[1], d.angular_velocity[2]);
-        settings.override_mass_properties = @enumFromInt(d.override_mass_properties);
+        settings.override_mass_properties = @fromBackingInt(@intCast(d.override_mass_properties));
         settings.mass_properties_override.mass = d.mass;
         settings.mass_properties_override.inertia = Mat44.identity();
         settings.allowed_dofs = .fromInt(@intCast(d.allowed_dofs));
@@ -312,7 +312,7 @@ fn makeConstraintOps(w: *pr.OpWriter, num_constraints: u32, seed: u32, frames: u
         // Random draws
         for (0..num_constraints) |_| {
             const c = g.gen.index(num_constraints);
-            try w.drawConstraint(c, @enumFromInt(g.gen.index(3)));
+            try w.drawConstraint(c, @fromBackingInt(@intCast(g.gen.index(3))));
         }
         if (end_frames) try w.endFrame();
     }
@@ -427,7 +427,7 @@ const DrawCoverage = struct {
                     const swing_twist = (rotation_constrained or sd.rotation_position_motor_active != 0) and !rotation_fully_constrained;
                     self.hit("SixDOF: current swing and twist", swing_twist);
                     self.hit("SixDOF: no current swing and twist", !swing_twist);
-                    const rotation_x = @intFromEnum(zolt.SixDOFConstraint.Axis.rotation_x);
+                    const rotation_x = @backingInt(zolt.SixDOFConstraint.Axis.rotation_x);
                     self.hit("SixDOF: target twist (rotation X position motor)", zolt.isPositionMotor(sd.motor_state[rotation_x]));
                     self.hit("SixDOF: target swing (rotation Y or Z position motor)", zolt.isPositionMotor(sd.motor_state[rotation_x + 1]) or zolt.isPositionMotor(sd.motor_state[rotation_x + 2]));
                     var velocity_motor = false;
@@ -540,7 +540,7 @@ fn compareBytes(name: []const u8, zolt_bytes: []const u8, jolt_bytes: []const u8
 /// (the .jor bytes for the recorder) and the results. `context.results` holds the Zolt results afterwards.
 fn runLayer(name: []const u8, ops: []const u8, kind: Kind, context: *pr.PhysicsContext, jolt_constraint_world: ?*anyopaque, jolt_body_world: ?*anyopaque) !void {
     // Jolt first: both sides start from the same state, the ops change it (steps, moves, sleep states)
-    const result: JoltResult = .{ .handle = jolt.jolt_dr_run_physics_ops(jolt_constraint_world, @intCast(context.constraints.len), jolt_body_world, ops.ptr, ops.len, @intFromEnum(kind)).? };
+    const result: JoltResult = .{ .handle = jolt.jolt_dr_run_physics_ops(jolt_constraint_world, @intCast(context.constraints.len), jolt_body_world, ops.ptr, ops.len, @backingInt(kind)).? };
     defer result.deinit();
 
     switch (kind) {

@@ -79,6 +79,7 @@ pub const Ref = @import("Core/Reference.zig").Ref;
 pub const RefConst = @import("Core/Reference.zig").RefConst;
 pub const RefCount = @import("Core/Reference.zig").RefCount;
 pub const RefTargetVirtual = @import("Core/Reference.zig").RefTargetVirtual;
+pub const Reflection = @import("Core/Reflection.zig");
 pub const ErrorString = @import("Core/Result.zig").ErrorString;
 pub const Result = @import("Core/Result.zig").Result;
 pub const RTTI = @import("Core/RTTI.zig").RTTI;
@@ -682,6 +683,7 @@ const source_files = .{
     @import("Core/Prefetch.zig"),
     @import("Core/QuickSort.zig"),
     @import("Core/Reference.zig"),
+    @import("Core/Reflection.zig"),
     @import("Core/Result.zig"),
     @import("Core/RTTI.zig"),
     @import("Core/Semaphore.zig"),
@@ -990,7 +992,7 @@ test {
 fn refAllDeclsRecursive(comptime T: type) void {
     @setEvalBranchQuota(100_000);
     inline for (comptime std.meta.declarations(T)) |decl| {
-        const value = @field(T, decl.name);
+        const value = @field(T, decl);
         if (@TypeOf(value) == type) {
             switch (@typeInfo(value)) {
                 .@"struct", .@"enum", .@"union", .@"opaque" => {
@@ -1001,6 +1003,6 @@ fn refAllDeclsRecursive(comptime T: type) void {
                 else => {},
             }
         }
-        _ = &@field(T, decl.name);
+        _ = &@field(T, decl);
     }
 }

@@ -56,7 +56,7 @@ pub const ObjectStreamBinaryIn = struct {
 
     pub fn readDataType(self: *ObjectStreamBinaryIn, allocator: Allocator) Error!OSDataType {
         _ = allocator;
-        return @enumFromInt(try self.readU32());
+        return @fromBackingInt(@intCast(try self.readU32()));
     }
 
     pub fn readIdentifier(self: *ObjectStreamBinaryIn, allocator: Allocator) Error!Identifier {

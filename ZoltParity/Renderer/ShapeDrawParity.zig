@@ -101,7 +101,7 @@ const Catalogue = struct {
     fn submergedVolumeSupported(self: *const Catalogue, node: u32) bool {
         const unsupported = [_]ShapeSubType{ .mesh, .height_field, .plane };
         for (unsupported) |t| {
-            if (self.built.leaf_types.items[node] & (@as(u64, 1) << @intCast(@intFromEnum(t))) != 0) return false;
+            if (self.built.leaf_types.items[node] & (@as(u64, 1) << @intCast(@backingInt(t))) != 0) return false;
         }
         return true;
     }
@@ -250,7 +250,7 @@ fn makeOps(cat: *const Catalogue, w: *pr.OpWriter, seed: u32, options: GenOption
 
 /// Run the ops on Jolt's side
 fn runJolt(cat: *const Catalogue, ops: []const u8, kind: Kind) JoltResult {
-    return .{ .handle = jolt.jolt_dr_run_shape_ops(cat.built.handle, cat.numShapes(), ops.ptr, ops.len, @intFromEnum(kind)).? };
+    return .{ .handle = jolt.jolt_dr_run_shape_ops(cat.built.handle, cat.numShapes(), ops.ptr, ops.len, @backingInt(kind)).? };
 }
 
 /// Compare the results of the shape ops (5 f32 per GetSubmergedVolume)

@@ -509,7 +509,7 @@ pub const MeshShape = struct {
             },
 
             // Jolt: JPH_ASSERT(false), then a call through the null splitter
-            _ => std.debug.panic("MeshShapeSettings: {d} is not a valid build quality", .{@intFromEnum(settings.build_quality)}),
+            _ => std.debug.panic("MeshShapeSettings: {d} is not a valid build quality", .{@backingInt(settings.build_quality)}),
         };
 
         // Build tree
@@ -1940,7 +1940,7 @@ test "MeshShape: queries on a closed box mesh (bounds, materials, normals, faces
     const creator = SubShapeIDCreator.pushID(.{}, 5, 3);
     mesh.walkTreePerTriangle(creator, &recorder);
     try testing.expectEqual(@as(u32, 12), recorder.count);
-    var seen = [_]bool{false} ** 12;
+    var seen: [12]bool = @splat(false);
     for (0..12) |i| {
         // Remove the prefix of the creator
         const id = recorder.ids[i].popID(3);
@@ -2180,9 +2180,9 @@ test "MeshShape: collide and cast convex shapes vs the mesh (CollisionDispatch),
     // Soft body vertices: just above the surface (at 0.625 here), far above, far outside the grid, infinite mass
     var positions = [_]Vec3{ Vec3.init(1.5, 0.7, 1.5), Vec3.init(1.5, 5, 1.5), Vec3.init(-50, 10, -50), Vec3.init(2.5, 0.0, 2.5) };
     var inv_masses = [_]f32{ 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 4;
-    var penetrations = [_]f32{-math.flt_max} ** 4;
-    var indices = [_]i32{-1} ** 4;
+    var planes: [4]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [4]f32 = @splat(-math.flt_max);
+    var indices: [4]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     mesh.collideSoftBodyVertices(Mat44.identity(), Vec3.one(), &vertices, 4, 3);
     try testing.expectEqual(@as(i32, 3), indices[0]);
@@ -2217,7 +2217,7 @@ test "MeshShape: binary state, material state, SaveWithChildren and the registra
     shape.saveBinaryState(out.streamOut());
     const bytes = buffer.written();
     try testing.expectEqual(1 + 8 + 4 + mesh.tree.vector.items.len, bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.mesh), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.mesh), bytes[0]);
 
     // Restore: the same tree, no materials until RestoreMaterialState
     var reader: std.Io.Reader = .fixed(bytes);

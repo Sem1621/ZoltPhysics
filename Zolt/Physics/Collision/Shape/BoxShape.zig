@@ -669,9 +669,9 @@ test "BoxShape: CollideSoftBodyVertices" {
     const transform = Mat44.rotationTranslation(Quat.rotation(Vec3.axisY(), 0.5 * math.pi), Vec3.init(10, 0, 0));
     var positions = [_]Vec3{ transform.mulVec3(Vec3.init(0.5, 0.1, 0.2)), transform.mulVec3(Vec3.init(3, 0, 0)), transform.mulVec3(Vec3.init(0, 0, 0)) };
     var inv_masses = [_]f32{ 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 3;
-    var penetrations = [_]f32{-math.flt_max} ** 3;
-    var indices = [_]i32{-1} ** 3;
+    var planes: [3]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [3]f32 = @splat(-math.flt_max);
+    var indices: [3]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     box.asShape().collideSoftBodyVertices(transform, Vec3.one(), &vertices, 3, 4);
 

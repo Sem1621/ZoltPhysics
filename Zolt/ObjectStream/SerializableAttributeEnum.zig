@@ -32,7 +32,7 @@ pub fn memberType(comptime M: type, comptime where: []const u8) *const MemberTyp
     const bits = @typeInfo(Int).int.bits;
     if (bits != 8 and bits != 16 and bits != 32)
         @compileError(where ++ ": give the enum Jolt's underlying type (enum(u8), enum(u16), enum(i32) or enum(u32)), it has " ++ @typeName(Int));
-    const Unsigned = std.meta.Int(.unsigned, bits);
+    const Unsigned = @Int(.unsigned, bits);
     return &struct {
         const value: MemberType = .{
             .array_depth = 0,
@@ -51,7 +51,7 @@ pub fn memberType(comptime M: type, comptime where: []const u8) *const MemberTyp
             // static_cast<MemberType>(temporary): truncated to the underlying type
             const int: Int = @bitCast(@as(Unsigned, @truncate(temporary)));
             switch (@typeInfo(M)) {
-                .@"enum" => |e| if (e.is_exhaustive) {
+                .@"enum" => |e| if (e.mode == .exhaustive) {
                     if (std.enums.fromInt(M, int)) |v| {
                         member.* = v;
                     } else {
@@ -59,7 +59,7 @@ pub fn memberType(comptime M: type, comptime where: []const u8) *const MemberTyp
                         log.info("ObjectStreamIn: {d} is not a valid {s}, the attribute keeps its value.", .{ temporary, @typeName(M) });
                     }
                 } else {
-                    member.* = @enumFromInt(int);
+                    member.* = @fromBackingInt(@intCast(int));
                 },
                 .@"struct" => member.* = @bitCast(int),
                 else => member.* = int,
@@ -69,7 +69,7 @@ pub fn memberType(comptime M: type, comptime where: []const u8) *const MemberTyp
         fn write(out: *ObjectStreamOut, member_erased: *const anyopaque) ObjectStreamOut.Error!void {
             const member: *const M = @ptrCast(@alignCast(member_erased));
             const int: Int = switch (@typeInfo(M)) {
-                .@"enum" => @intFromEnum(member.*),
+                .@"enum" => @backingInt(member.*),
                 .@"struct" => @bitCast(member.*),
                 else => member.*,
             };

@@ -148,7 +148,7 @@ test "HairCalculateCollisionPlanes: a vertex inside and a vertex outside a box" 
     var context = std.mem.zeroes(HairStructs.HairUpdateContext);
     context.num_strands = 1;
     context.num_vertices = 3;
-    const context_bytes: [@sizeOf(HairStructs.HairUpdateContext)]u8 align(16) = @bitCast(context);
+    const context_bytes: [@sizeOf(HairStructs.HairUpdateContext)]u8 align(16) = std.mem.toBytes(context);
     var positions: [3]HairPosition align(16) = .{
         .{ .position = .init(0, 0, 0), .rotation = .init(0, 0, 0, 1) },
         .{ .position = .init(0.5, 0.1, 0), .rotation = .init(0, 0, 0, 1) },

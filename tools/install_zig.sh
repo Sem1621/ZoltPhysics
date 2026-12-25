@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Installs Zig 0.16.0 into /opt/zig-0.16.0 and links it to /usr/local/bin/zig (or $ZIG_BIN_DIR).
+# Installs Zig 0.17.1 into /opt/zig-0.17.1 and links it to /usr/local/bin/zig (or $ZIG_BIN_DIR).
 #
 # ziglang.org may be unreachable from sandboxed environments, so the official binaries are taken
 # from the `ziglang` package on PyPI, which wraps the exact release tarballs.
 set -euo pipefail
 
-ZIG_VERSION="0.16.0"
+ZIG_VERSION="0.17.1"
 INSTALL_DIR="${ZIG_INSTALL_DIR:-/opt/zig-$ZIG_VERSION}"
 BIN_DIR="${ZIG_BIN_DIR:-/usr/local/bin}"
 

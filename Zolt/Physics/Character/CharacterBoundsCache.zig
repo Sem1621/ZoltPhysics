@@ -21,8 +21,8 @@
 //!   UpdateInnerBodyTransform, an error between a write and a refresh) makes the cache stale, and the loop runs Jolt's
 //!   code for that pair. So the refresh points only decide how often the cache hits, never a result.
 //! - **Shape.** The cache holds a reference to the shape of its stored key (the pin, `m.shape`), so that the address
-//!   cannot be freed and reused by another shape while the key compares it. The cache is an extern struct (Layout
-//!   below), which cannot hold a RefConst, so the pin is a raw pointer whose references are taken and released by hand,
+//!   cannot be freed and reused by another shape while the key compares it. The pin in the cache layouts (Layout
+//!   below) is a raw pointer whose references are taken and released by hand,
 //!   in one place (`setPin`), with RefConst's own code: RefConst.set on a view of the pointer (a reference to the new
 //!   shape first, then the old one released; nothing when the shape is the same). `store` points the pin to the shape
 //!   of every key it stores, `deinit` to null. Every stored key holds it, whatever the shape (a supported or an
@@ -89,8 +89,8 @@
 //! - **Layout (Roadmap Phase 14, class A, layout only).** With 100 characters the lines that the loops read of the other
 //!   characters do not stay in the L1 cache from one query to the next, so every cache line that a rejected pair reads
 //!   is a miss. Such a pair reads the key twice (the live members of the character and the stored copy), the state,
-//!   the cached translation and the head of the replay. The cache is therefore an extern struct with a field order per
-//!   precision (`SingleLayout`, `DoubleLayout`, offsets asserted at compile time), and CharacterVirtual holds it
+//!   the cached translation and the head of the replay. The cache therefore has a field order per
+//!   precision (`SingleLayout`, `DoubleLayout`: every field with the same alignment, offsets asserted at compile time), and CharacterVirtual holds it
 //!   `align(64)`: Zig's auto layout puts the most aligned field first, so the cache is at offset 0 and the character
 //!   is 64 byte aligned. CharacterVirtual's comptime block pins where its own members land behind the cache. For a
 //!   sphere or a capsule (also inside RotatedTranslatedShape / ScaledShape, like PerformanceTest's characters), a
@@ -207,16 +207,26 @@ fn innerShape(shape: *const Shape) ?*const Shape {
     };
 }
 
+/// The alignment of every field of SingleLayout and DoubleLayout. Zig orders the fields of a struct by alignment
+/// (stably), so fields with the same alignment keep their declaration order. The offsets are asserted. The vectors
+/// stay 16 byte aligned in memory (CharacterVirtual holds the cache 64 byte aligned)
+const layout_align = 4;
+
 /// The world space bounds of a shape (Shape::GetWorldSpaceBounds(inCenterOfMassTransform, Vec3::sOne())) as a function of
 /// the translation of `inCenterOfMassTransform`, for one rotation: everything that does not depend on the translation
 /// is computed once (`build`), the operations that involve it run per pair (`bounds`) in Jolt's order. See the file
 /// header for why the result equals Jolt's as real numbers.
 ///
-/// An extern struct (a member of the extern cache layouts) with `tail`, `num_addends` and `v` first: the part that a
+/// A struct (a member of the cache layouts) with `head` (`tail`, `num_addends`) and `v` first: the part that a
 /// sphere or a capsule reads, `tail` to `v[2]`, is its first 64 bytes, one cache line (file header, Layout).
-const ReplayType = extern struct {
+const ReplayType = struct {
     /// The most OffsetCenterOfMassShapes in a chain of decorated shapes
     pub const max_addends = 2;
+
+    pub const Head = extern struct {
+        tail: Tail,
+        num_addends: u8,
+    };
 
     /// The code of the convex shape at the end of the chain
     pub const Tail = enum(u8) {
@@ -232,9 +242,9 @@ const ReplayType = extern struct {
         transformed,
     };
 
-    tail: Tail,
-    /// The number of `addends`
-    num_addends: u8,
+    /// `tail` and the number of `addends`, in front of `v`: Zig puts fields with a larger alignment first, so the header
+    /// has the alignment of the vectors
+    head: Head align(@alignOf(Vec3)),
     /// The values of the tail
     v: [6]Vec3,
     /// The translations that OffsetCenterOfMassShape::GetWorldSpaceBounds adds (PreTranslated: T + M.Multiply3x3(-scale
@@ -249,7 +259,7 @@ const ReplayType = extern struct {
         var m = rotation;
         var scale = Vec3.one();
         var shape = shape_in;
-        self.num_addends = 0;
+        self.head.num_addends = 0;
         var depth: u32 = 0;
         while (true) : (depth += 1) {
             switch (shape.getSubType()) {
@@ -272,11 +282,11 @@ const ReplayType = extern struct {
                     shape = scaled.base.getInnerShape() orelse return false;
                 },
                 .offset_center_of_mass => {
-                    if (depth == max_decorator_depth or self.num_addends == max_addends) return false;
+                    if (depth == max_decorator_depth or self.head.num_addends == max_addends) return false;
                     // OffsetCenterOfMassShape::GetWorldSpaceBounds: inCenterOfMassTransform.PreTranslated(-inScale * mOffset)
                     const offset = shape.cast(OffsetCenterOfMassShape);
-                    self.addends[self.num_addends] = m.multiply3x3(scale.negate().mul(offset.offset));
-                    self.num_addends += 1;
+                    self.addends[self.head.num_addends] = m.multiply3x3(scale.negate().mul(offset.offset));
+                    self.head.num_addends += 1;
                     shape = offset.base.getInnerShape() orelse return false;
                 },
                 .sphere => {
@@ -286,7 +296,7 @@ const ReplayType = extern struct {
                     const abs_scale = scale.abs();
                     const scaled_radius = abs_scale.getX() * sphere.radius;
                     const half_extent = Vec3.replicate(scaled_radius);
-                    self.tail = .translated;
+                    self.head.tail = .translated;
                     self.v[0] = half_extent.negate();
                     self.v[1] = half_extent;
                     return self.isFiniteBuild(2);
@@ -299,7 +309,7 @@ const ReplayType = extern struct {
                     const uniform_scale = abs_scale.getX();
                     const extent = Vec3.replicate(uniform_scale * capsule.radius);
                     const height = Vec3.init(0, uniform_scale * capsule.half_height_of_cylinder, 0);
-                    self.tail = .capsule;
+                    self.head.tail = .capsule;
                     self.v[0] = m.multiply3x3(height.negate());
                     self.v[1] = m.multiply3x3(height);
                     self.v[2] = extent;
@@ -316,7 +326,7 @@ const ReplayType = extern struct {
                     const bottom_center = m.multiply3x3(Vec3.init(0, scale_y * tapered.bottom_center, 0));
                     const top_extent = Vec3.replicate(scale_xz * tapered.top_radius);
                     const top_center = m.multiply3x3(Vec3.init(0, scale_y * tapered.top_center, 0));
-                    self.tail = .tapered_capsule;
+                    self.head.tail = .tapered_capsule;
                     self.v[0] = top_center;
                     self.v[1] = bottom_center;
                     self.v[2] = top_extent;
@@ -333,7 +343,7 @@ const ReplayType = extern struct {
                         self.v[c] = Vec3.min(a, b);
                         self.v[3 + c] = Vec3.max(a, b);
                     }
-                    self.tail = .transformed;
+                    self.head.tail = .transformed;
                     return self.isFiniteBuild(6);
                 },
                 else => return false,
@@ -343,7 +353,7 @@ const ReplayType = extern struct {
 
     /// Every value of the replay is finite
     fn isFiniteBuild(self: *const ReplayType, num_values: usize) bool {
-        for (self.addends[0..self.num_addends]) |a| {
+        for (self.addends[0..self.head.num_addends]) |a| {
             if (!isFinite(a)) return false;
         }
         for (self.v[0..num_values]) |v| {
@@ -357,14 +367,14 @@ const ReplayType = extern struct {
     /// finite: then the caller must run Jolt's code.
     pub inline fn bounds(self: *const ReplayType, t: Vec3) ?AABox {
         var translation = t;
-        if (self.num_addends != 0) {
-            for (self.addends[0..self.num_addends]) |a|
+        if (self.head.num_addends != 0) {
+            for (self.addends[0..self.head.num_addends]) |a|
                 translation = translation.add(a);
         }
         if (!isFinite(translation))
             return null;
         const v = &self.v;
-        switch (self.tail) {
+        switch (self.head.tail) {
             .translated => return .init(v[0].add(translation), v[1].add(translation)),
             .capsule => {
                 const p1 = v[0].add(translation);
@@ -391,8 +401,9 @@ fn rotationColumns(transform: RMat44) Mat44 {
     return .init(transform.col[0], transform.col[1], transform.col[2], Vec4.init(0, 0, 0, 1));
 }
 
-/// The members of a cache in single precision, in a fixed order (an extern struct; the offsets are asserted below), so
-/// that a rejected pair of the loops of CharacterVsCharacterCollisionSimple reads few cache lines (file header, Layout).
+/// The members of a cache in single precision, in a fixed order (every field has `layout_align`; the offsets are
+/// asserted below), so that a rejected pair of the loops of CharacterVsCharacterCollisionSimple reads few cache lines
+/// (file header, Layout).
 /// CharacterVirtual holds the cache 64 byte aligned at its offset 0 (`bounds_cache`). A rejected pair with a valid cache
 /// reads:
 /// - [0, 64): the stored `position`, `rotation`, `shape_offset` and `up`;
@@ -401,32 +412,32 @@ fn rotationColumns(transform: RMat44) Mat44 {
 ///   `reserved`), so this block shares the line [320, 384) with CharacterBase.up at offset 352 of CharacterVirtual,
 ///   which the key compare reads too, and CharacterVirtual's rotation, position and shape offset, which Zig's layout
 ///   puts behind the cache, share one line (see CharacterVirtual's comptime block).
-const SingleLayout = extern struct {
+const SingleLayout = struct {
     /// The key of the stored values (undefined while `state` is `.empty`; its shape is `shape`)
-    position: Vec3 = undefined,
-    rotation: Quat = undefined,
-    shape_offset: Vec3 = undefined,
-    up: Vec3 = undefined,
+    position: Vec3 align(layout_align) = undefined,
+    rotation: Quat align(layout_align) = undefined,
+    shape_offset: Vec3 align(layout_align) = undefined,
+    up: Vec3 align(layout_align) = undefined,
     /// The world space bounds of the shape for the rotation of `center_of_mass_transform` (when `state` is `.valid`)
-    replay: ReplayType = undefined,
+    replay: ReplayType align(layout_align) = undefined,
     /// GetCenterOfMassTransform() of the character for the key (when `state` is `.valid`); the loops read it only for an
     /// accepted pair
-    center_of_mass_transform: Mat44 = undefined,
+    center_of_mass_transform: Mat44 align(layout_align) = undefined,
     /// Makes the cache 352 bytes: the block from `shape` to `translation` ends the cache (see above)
-    reserved: [48]u8 = undefined,
+    reserved: [48]u8 align(layout_align) = undefined,
     /// The shape of the key (the pin: it holds a reference, see `setPin`, so that the address is not reused while it is
     /// cached; null when nothing is stored)
-    shape: ?*const Shape = null,
-    character_padding: f32 = undefined,
+    shape: ?*const Shape align(layout_align) = null,
+    character_padding: f32 align(layout_align) = undefined,
     /// See CharacterBoundsCache.State
-    state: StateType = .empty,
+    state: StateType align(layout_align) = .empty,
     /// `center_of_mass_transform.getTranslation()` (when `state` is `.valid`): `translation2` adds the negated base
     /// offset to it
-    translation: Vec3 = undefined,
+    translation: Vec3 align(layout_align) = undefined,
 
     comptime {
         std.debug.assert(@offsetOf(SingleLayout, "position") == 0 and @offsetOf(SingleLayout, "rotation") == 16 and @offsetOf(SingleLayout, "shape_offset") == 32 and @offsetOf(SingleLayout, "up") == 48);
-        std.debug.assert(@offsetOf(SingleLayout, "replay") == 64 and @offsetOf(ReplayType, "tail") == 0 and @offsetOf(ReplayType, "num_addends") == 1 and @offsetOf(ReplayType, "v") == 16);
+        std.debug.assert(@offsetOf(SingleLayout, "replay") == 64 and @offsetOf(ReplayType, "head") == 0 and @offsetOf(ReplayType.Head, "num_addends") == 1 and @offsetOf(ReplayType, "v") == 16);
         std.debug.assert(@offsetOf(SingleLayout, "center_of_mass_transform") == 208 and @offsetOf(SingleLayout, "shape") == 320);
         if (@sizeOf(usize) == 8) std.debug.assert(@offsetOf(SingleLayout, "character_padding") == 328 and @offsetOf(SingleLayout, "state") == 332);
         std.debug.assert(@offsetOf(SingleLayout, "translation") == 336 and @sizeOf(SingleLayout) == 352);
@@ -437,26 +448,28 @@ const SingleLayout = extern struct {
 /// DVec3, so no line can be shared with the character. A rejected pair with a valid cache reads [0, 64) the stored
 /// `position`, `rotation` and `shape_offset`; [64, 128) `up`, `shape`, `character_padding`, `state` and `translation`;
 /// [128, 192) the head of the replay, `tail` to `v[2]`.
-const DoubleLayout = extern struct {
+const DoubleLayout = struct {
     /// The key of the stored values (undefined while `state` is `.empty`; its shape is `shape`)
-    position: RVec3 = undefined,
-    rotation: Quat = undefined,
-    shape_offset: Vec3 = undefined,
-    up: Vec3 = undefined,
+    position: RVec3 align(layout_align) = undefined,
+    rotation: Quat align(layout_align) = undefined,
+    shape_offset: Vec3 align(layout_align) = undefined,
+    up: Vec3 align(layout_align) = undefined,
     /// The shape of the key (the pin: it holds a reference, see `setPin`, so that the address is not reused while it is
     /// cached; null when nothing is stored)
-    shape: ?*const Shape = null,
-    character_padding: f32 = undefined,
+    shape: ?*const Shape align(layout_align) = null,
+    character_padding: f32 align(layout_align) = undefined,
     /// See CharacterBoundsCache.State
-    state: StateType = .empty,
+    state: StateType align(layout_align) = .empty,
     /// `center_of_mass_transform.getTranslation()` (when `state` is `.valid`): `translation2` adds the negated base
     /// offset to it
-    translation: RVec3 = undefined,
+    translation: RVec3 align(layout_align) = undefined,
     /// The world space bounds of the shape for the rotation of `center_of_mass_transform` (when `state` is `.valid`)
-    replay: ReplayType = undefined,
+    replay: ReplayType align(layout_align) = undefined,
+    /// Puts `center_of_mass_transform` at a multiple of 32
+    replay_padding: [16]u8 align(layout_align) = undefined,
     /// GetCenterOfMassTransform() of the character for the key (when `state` is `.valid`); the loops read it only for an
     /// accepted pair
-    center_of_mass_transform: RMat44 = undefined,
+    center_of_mass_transform: RMat44 align(layout_align) = undefined,
 
     comptime {
         if (Core.double_precision) {
@@ -470,15 +483,21 @@ const DoubleLayout = extern struct {
 };
 
 /// The cache of one character (`CharacterVirtual.bounds_cache`)
-pub const CharacterBoundsCache = extern struct {
+pub const CharacterBoundsCache = struct {
     pub const Stats = StatsType;
     pub const Key = KeyType;
     pub const State = StateType;
     pub const Replay = ReplayType;
     pub const Layout = if (Core.double_precision) DoubleLayout else SingleLayout;
 
-    /// The members, see SingleLayout and DoubleLayout
-    m: Layout = .{},
+    /// The members, see SingleLayout and DoubleLayout. Aligned like the vectors: the layout itself only has `layout_align`
+    m: Layout align(@alignOf(RVec3)) = .{},
+
+    /// The replay of the members. The layout declares `layout_align` for every field, but the cache is 64 byte aligned and
+    /// the replay is at a multiple of 16
+    pub fn replayPtr(self: *const CharacterBoundsCache) *const ReplayType {
+        return @alignCast(&self.m.replay);
+    }
 
     /// Release the reference to the shape (the destructor of the character)
     pub fn deinit(self: *CharacterBoundsCache) void {
@@ -486,7 +505,7 @@ pub const CharacterBoundsCache = extern struct {
         self.m.state = .empty;
     }
 
-    /// Point the pin (`m.shape`) to `shape`, the one place that changes its references. The extern layout cannot hold a
+    /// Point the pin (`m.shape`) to `shape`, the one place that changes its references. The layout does not hold a
     /// RefConst(Shape), so this runs RefConst.set on a view of the raw pointer, which owns the pin's reference: a
     /// reference to the new shape first, then the old one released (which can destroy it); nothing when they are the
     /// same.
@@ -564,7 +583,7 @@ pub const CharacterBoundsCache = extern struct {
         m.character_padding = key.character_padding;
         self.setPin(key.shape);
         if (center_of_mass_transform) |transform| {
-            if (m.replay.build(key.shape.?, rotationColumns(transform))) {
+            if (@as(*ReplayType, @alignCast(&m.replay)).build(key.shape.?, rotationColumns(transform))) {
                 m.center_of_mass_transform = transform;
                 m.translation = transform.getTranslation();
                 m.state = .valid;

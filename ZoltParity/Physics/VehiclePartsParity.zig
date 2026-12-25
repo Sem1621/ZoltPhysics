@@ -309,7 +309,7 @@ fn makeEngine(allocator: Allocator, desc: *const VPEngine, s: *VehicleEngineSett
 }
 
 fn makeTransmission(allocator: Allocator, desc: *const VPTransmission, s: *VehicleTransmissionSettings) !void {
-    s.mode = @enumFromInt(@as(u8, @truncate(desc.mode)));
+    s.mode = @fromBackingInt(@intCast(@as(u8, @truncate(desc.mode))));
     s.gear_ratios.clearRetainingCapacity();
     try s.gear_ratios.appendSlice(allocator, desc.gear_ratios[0..desc.num_gear_ratios]);
     s.reverse_gear_ratios.clearRetainingCapacity();
@@ -354,7 +354,7 @@ fn makeWheel(desc: *const VPWheel, s: *WheelSettings) void {
     s.suspension_min_length = desc.suspension_min_length;
     s.suspension_max_length = desc.suspension_max_length;
     s.suspension_preload_length = desc.suspension_preload_length;
-    s.suspension_spring.mode = @enumFromInt(@as(u8, @truncate(desc.spring_mode)));
+    s.suspension_spring.mode = @fromBackingInt(@intCast(@as(u8, @truncate(desc.spring_mode))));
     s.suspension_spring.frequency = desc.spring_frequency;
     s.suspension_spring.damping = desc.spring_damping;
     s.radius = desc.radius;
@@ -666,7 +666,7 @@ fn zoltResave(allocator: Allocator, kind: VPKind, template: ?*const anyopaque, b
 fn joltResave(allocator: Allocator, kind: VPKind, template: ?*const anyopaque, bytes: []const u8) !Resaved {
     var result: Resaved = .{};
     var buffer: [max_bytes]u8 = undefined;
-    const size = jolt.jolt_vp_resave(@intFromEnum(kind), template, bytes.ptr, @intCast(bytes.len), &buffer, max_bytes, &result.eof, &result.failed, &result.err);
+    const size = jolt.jolt_vp_resave(@backingInt(kind), template, bytes.ptr, @intCast(bytes.len), &buffer, max_bytes, &result.eof, &result.failed, &result.err);
     std.debug.assert(size <= max_bytes);
     result.bytes = try allocator.dupe(u8, buffer[0..size]);
     return result;
@@ -675,7 +675,7 @@ fn joltResave(allocator: Allocator, kind: VPKind, template: ?*const anyopaque, b
 /// jolt_vp_save
 fn joltSave(allocator: Allocator, kind: VPKind, desc: ?*const anyopaque) ![]u8 {
     var buffer: [max_bytes]u8 = undefined;
-    const size = jolt.jolt_vp_save(@intFromEnum(kind), desc, &buffer, max_bytes);
+    const size = jolt.jolt_vp_save(@backingInt(kind), desc, &buffer, max_bytes);
     std.debug.assert(size <= max_bytes);
     return allocator.dupe(u8, buffer[0..size]);
 }
@@ -1396,7 +1396,7 @@ fn joltController(allocator: Allocator, kind: VPKind, desc: *const anyopaque) !C
     var settings_buffer: [max_bytes]u8 = undefined;
     var state_buffer: [256]u8 = undefined;
     var state_size: u32 = 0;
-    const size = jolt.jolt_vp_controller(@intFromEnum(kind), desc, &settings_buffer, max_bytes, &state_buffer, state_buffer.len, &state_size);
+    const size = jolt.jolt_vp_controller(@backingInt(kind), desc, &settings_buffer, max_bytes, &state_buffer, state_buffer.len, &state_size);
     std.debug.assert(size <= max_bytes and state_size <= state_buffer.len);
     const settings = try allocator.dupe(u8, settings_buffer[0..size]);
     errdefer allocator.free(settings);

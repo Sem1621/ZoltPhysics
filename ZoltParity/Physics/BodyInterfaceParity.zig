@@ -46,6 +46,7 @@ const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
 const TestLayers = @import("test_layers");
 const ConstraintsParity = @import("ConstraintsParity.zig");
+const Reflection = zolt.Reflection;
 
 const Checker = fw.Checker;
 const Rng = fw.Rng;
@@ -569,14 +570,14 @@ const TableObjects = struct {
         s.user_data = desc.user_data;
         s.object_layer = @intCast(desc.object_layer);
         s.collision_group = .init(if (desc.group_filter < self.filters.items.len) self.filters.items[desc.group_filter].get() else null, desc.group_id, desc.sub_group_id);
-        s.motion_type = @enumFromInt(desc.motion_type);
+        s.motion_type = @fromBackingInt(@intCast(desc.motion_type));
         s.allowed_dofs = .fromInt(@intCast(desc.allowed_dofs));
         s.allow_dynamic_or_kinematic = desc.allow_dynamic_or_kinematic != 0;
         s.is_sensor = desc.is_sensor != 0;
         s.collide_kinematic_vs_non_dynamic = desc.collide_kinematic_vs_non_dynamic != 0;
         s.use_manifold_reduction = desc.use_manifold_reduction != 0;
         s.apply_gyroscopic_force = desc.apply_gyroscopic_force != 0;
-        s.motion_quality = @enumFromInt(desc.motion_quality);
+        s.motion_quality = @fromBackingInt(@intCast(desc.motion_quality));
         s.enhanced_internal_edge_removal = desc.enhanced_internal_edge_removal != 0;
         s.allow_sleeping = desc.allow_sleeping != 0;
         s.friction = desc.friction;
@@ -588,7 +589,7 @@ const TableObjects = struct {
         s.gravity_factor = desc.gravity_factor;
         s.num_velocity_steps_override = desc.num_velocity_steps_override;
         s.num_position_steps_override = desc.num_position_steps_override;
-        s.override_mass_properties = @enumFromInt(desc.override_mass_properties);
+        s.override_mass_properties = @fromBackingInt(@intCast(desc.override_mass_properties));
         s.inertia_multiplier = desc.inertia_multiplier;
         s.mass_properties_override.mass = desc.mass;
         s.mass_properties_override.inertia = Mat44.init(load4(desc.inertia[0..4]), load4(desc.inertia[4..8]), load4(desc.inertia[8..12]), load4(desc.inertia[12..16]));
@@ -715,13 +716,13 @@ const World = struct {
         const r = &o.r;
         const f = &o.f;
         const i = &o.i;
-        const activation: Activation = @enumFromInt(i[0]);
+        const activation: Activation = @fromBackingInt(@intCast(i[0]));
         var ids_buffer: [14]BodyID = undefined;
         const num_ids = @min(i[1], 14);
         for (0..num_ids) |k| ids_buffer[k] = BodyID.init(i[2 + k]);
         const ids = ids_buffer[0..num_ids];
 
-        switch (@as(OpKind, @enumFromInt(o.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(o.kind)))) {
             .set_position_and_rotation => b.setPositionAndRotation(id, loadR3(r[0..3]), loadQuat(f[0..4]), activation),
             .set_position_and_rotation_when_changed => b.setPositionAndRotationWhenChanged(id, loadR3(r[0..3]), loadQuat(f[0..4]), activation),
             .get_position_and_rotation => {
@@ -735,7 +736,7 @@ const World = struct {
             .set_rotation => b.setRotation(id, loadQuat(f[0..4]), activation),
             .get_rotation => storeQuat(b.getRotation(id), &out.f),
             .get_world_transform, .get_center_of_mass_transform => {
-                const m: RMat44 = if (@as(OpKind, @enumFromInt(o.kind)) == .get_world_transform) b.getWorldTransform(id) else b.getCenterOfMassTransform(id);
+                const m: RMat44 = if (@as(OpKind, @fromBackingInt(@intCast(o.kind))) == .get_world_transform) b.getWorldTransform(id) else b.getCenterOfMassTransform(id);
                 for (0..3) |c| store4(m.getColumn4(@intCast(c)), out.f[4 * c ..][0..4]);
                 storeR3(m.getTranslation(), &out.r);
             },
@@ -762,11 +763,11 @@ const World = struct {
             .add_impulse_at_position => b.addImpulseAtPosition(id, load3(f[0..3]), loadR3(r[0..3])),
             .add_angular_impulse => b.addAngularImpulse(id, load3(f[0..3])),
             .apply_buoyancy_impulse => out.i[0] = @intFromBool(b.applyBuoyancyImpulse(id, loadR3(r[0..3]), load3(f[0..3]), f[3], f[4], f[5], load3(f[6..9]), load3(f[9..12]), f[12], .{})),
-            .get_body_type => out.i[0] = @intFromEnum(b.getBodyType(id)),
-            .set_motion_type => b.setMotionType(id, @enumFromInt(i[2]), activation),
-            .get_motion_type => out.i[0] = @intFromEnum(b.getMotionType(id)),
-            .set_motion_quality => b.setMotionQuality(id, @enumFromInt(i[2])),
-            .get_motion_quality => out.i[0] = @intFromEnum(b.getMotionQuality(id)),
+            .get_body_type => out.i[0] = @backingInt(b.getBodyType(id)),
+            .set_motion_type => b.setMotionType(id, @fromBackingInt(@intCast(i[2])), activation),
+            .get_motion_type => out.i[0] = @backingInt(b.getMotionType(id)),
+            .set_motion_quality => b.setMotionQuality(id, @fromBackingInt(@intCast(i[2]))),
+            .get_motion_quality => out.i[0] = @backingInt(b.getMotionQuality(id)),
             .get_inverse_inertia => {
                 const m = b.getInverseInertia(id);
                 for (0..4) |c| store4(m.getColumn4(@intCast(c)), out.f[4 * c ..][0..4]);
@@ -840,7 +841,7 @@ const World = struct {
             .destroy_body => b.destroyBody(id),
             .add_bodies, .add_bodies_abort => {
                 const state = try b.addBodiesPrepare(ids);
-                if (@as(OpKind, @enumFromInt(o.kind)) == .add_bodies)
+                if (@as(OpKind, @fromBackingInt(@intCast(o.kind))) == .add_bodies)
                     b.addBodiesFinalize(ids, state, activation)
                 else
                     b.addBodiesAbort(ids, state);
@@ -1067,7 +1068,7 @@ const Coverage = struct {
 
     fn check(self: *const Coverage) !void {
         var ok = true;
-        inline for (@typeInfo(Coverage).@"struct".fields) |field| {
+        inline for (Reflection.structFields(Coverage)) |field| {
             if (@field(self, field.name) < min_hits) {
                 std.debug.print("BodyInterface parity: coverage {s} = {d} < {d}\n", .{ field.name, @field(self, field.name), min_hits });
                 ok = false;
@@ -1181,8 +1182,8 @@ fn randomActivation(rng: *Rng) u32 {
 /// Fill a random operation, returns false when no body fits the operation
 fn randomOp(rng: *Rng, world: *World, known: []const u32, num_shapes: u32, num_filters: u32, op: *Op) bool {
     op.* = .{};
-    const kind: OpKind = @enumFromInt(rng.intRange(u32, 0, @intFromEnum(OpKind.destroy_bodies)));
-    op.kind = @intFromEnum(kind);
+    const kind: OpKind = @fromBackingInt(@intCast(rng.intRange(u32, 0, @backingInt(OpKind.destroy_bodies))));
+    op.kind = @backingInt(kind);
     op.i[0] = randomActivation(rng);
     storeR3(randomPosition(rng), op.r[0..3]);
     storeQuat(randomQuat(rng), op.f[0..4]);
@@ -1369,7 +1370,7 @@ test "BodyInterface parity: random operations" {
 
     const num_worlds = 60;
     const ops_per_world = 300;
-    var num_ops: [@typeInfo(OpKind).@"enum".fields.len]u32 = @splat(0);
+    var num_ops: [@typeInfo(OpKind).@"enum".field_names.len]u32 = @splat(0);
 
     for (0..num_worlds) |world_index| {
         const table_descs = TableDescs.random(&rng);
@@ -1391,7 +1392,7 @@ test "BodyInterface parity: random operations" {
                 const mode = rng.intRange(u32, 0, 5);
                 const custom_id = BodyID.fromIndexAndSequenceNumber(rng.intRange(u32, 0, max_bodies + 2), @intCast(rng.intRange(u32, 0, 255))).getIndexAndSequenceNumber();
                 const activation = randomActivation(&rng);
-                const zolt_id = try world.createBody(&desc, mode, custom_id, @enumFromInt(activation));
+                const zolt_id = try world.createBody(&desc, mode, custom_id, @fromBackingInt(@intCast(activation)));
                 const jolt_id = jolt.jolt_bi_create_body(world.jolt_world, &desc, mode, custom_id, activation);
                 id_checker.check(.{ world_index, step, mode }, zolt_id, jolt_id);
                 if (zolt_id == BodyID.invalid_body_id) {
@@ -1405,7 +1406,7 @@ test "BodyInterface parity: random operations" {
 
             var o: Op = undefined;
             if (!randomOp(&rng, &world, known.items, @intCast(table_descs.shapes.len), @intCast(table_descs.filters.len), &o)) continue;
-            const kind: OpKind = @enumFromInt(o.kind);
+            const kind: OpKind = @fromBackingInt(@intCast(o.kind));
             num_ops[o.kind] += 1;
 
             // Coverage of the branches (from the Zolt side before the operation)
@@ -1472,7 +1473,7 @@ test "BodyInterface parity: random operations" {
     try fw.finishAll(&.{ &out_checker, &state_checker, &id_checker });
     for (num_ops, 0..) |n, k| {
         if (n < 20) {
-            std.debug.print("BodyInterface parity: operation {s} ran {d} times\n", .{ @tagName(@as(OpKind, @enumFromInt(k))), n });
+            std.debug.print("BodyInterface parity: operation {s} ran {d} times\n", .{ @tagName(@as(OpKind, @fromBackingInt(@intCast(k)))), n });
             return error.TestCoverage;
         }
     }
@@ -1933,7 +1934,7 @@ fn zoltSbCreate(allocator: Allocator, tables: *const Tables, shared_descs: []con
     for (descs) |*d| {
         var s = objects.makeSoftBodyCreationSettings(d, shared.list.items);
         defer s.deinit();
-        const activation: Activation = @enumFromInt(d.activation);
+        const activation: Activation = @fromBackingInt(@intCast(d.activation));
         var id: BodyID = .invalid;
         switch (d.create_mode) {
             0, 2 => if (try b.createSoftBody(&s)) |body| {
@@ -2141,7 +2142,7 @@ test "PhysicsScene parity: binary state and CreateBodies" {
         for (constraints[0..num_constraints], 0..) |*c, k| {
             constraint_bodies[k] = c.bodies;
             constraint_settings[k] = c.settings;
-            kind_counts.getPtr(@enumFromInt(c.settings.kind)).* += 1;
+            kind_counts.getPtr(@fromBackingInt(@intCast(c.settings.kind))).* += 1;
             for (c.bodies) |b| {
                 if (b != PhysicsScene.fixed_to_world and b >= num_bodies) {
                     num_soft_body_constraints += 1;

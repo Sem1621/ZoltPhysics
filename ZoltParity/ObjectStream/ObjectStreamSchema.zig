@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const zolt = @import("zolt");
+const Reflection = zolt.Reflection;
 
 const Allocator = std.mem.Allocator;
 const RTTI = zolt.RTTI;
@@ -110,23 +111,23 @@ pub const ZoltClass = struct {
 pub const zolt_classes: []const ZoltClass = blk: {
     @setEvalBranchQuota(50_000_000);
     var list: []const ZoltClass = &.{};
-    for (@typeInfo(zolt).@"struct".decls) |d| {
-        if (@TypeOf(@field(zolt, d.name)) != type) continue;
-        const T = @field(zolt, d.name);
+    for (@typeInfo(zolt).@"struct".decl_names) |d| {
+        if (@TypeOf(@field(zolt, d)) != type) continue;
+        const T = @field(zolt, d);
         if (!isSerializable(T)) continue;
-        list = addClass(list, T, d.name);
+        list = addClass(list, T, d);
         for (declsOf(T)) |nd| {
-            if (@TypeOf(@field(T, nd.name)) != type) continue;
-            const N = @field(T, nd.name);
-            if (isSerializable(N)) list = addClass(list, N, d.name ++ "." ++ nd.name);
+            if (@TypeOf(@field(T, nd)) != type) continue;
+            const N = @field(T, nd);
+            if (isSerializable(N)) list = addClass(list, N, d ++ "." ++ nd);
         }
     }
     break :blk list;
 };
 
-fn declsOf(comptime T: type) []const std.builtin.Type.Declaration {
+fn declsOf(comptime T: type) []const [:0]const u8 {
     return switch (@typeInfo(T)) {
-        inline .@"struct", .@"union", .@"enum", .@"opaque" => |info| info.decls,
+        inline .@"struct", .@"union", .@"enum", .@"opaque" => |info| info.decl_names,
         else => &.{},
     };
 }
@@ -170,8 +171,8 @@ fn enumLeaf(comptime T: type, comptime offset: usize, comptime size: usize) ?typ
     switch (@typeInfo(T)) {
         .@"struct" => |s| {
             if (s.layout == .@"packed") return if (offset == 0 and @sizeOf(T) == size) T else null;
-            for (s.fields) |f| {
-                if (f.is_comptime) continue;
+            for (Reflection.structFields(T)) |f| {
+                if (f.attrs.@"comptime") continue;
                 const start = @offsetOf(T, f.name);
                 if (offset >= start and offset < start + @sizeOf(f.type)) {
                     if (enumLeaf(f.type, offset - start, size)) |L| return L;
@@ -187,9 +188,9 @@ fn enumLeaf(comptime T: type, comptime offset: usize, comptime size: usize) ?typ
 fn enumValues(comptime name: []const u8, comptime L: type) EnumAttribute {
     switch (@typeInfo(L)) {
         .@"enum" => |e| {
-            var values: [e.fields.len]u32 = undefined;
+            var values: [e.field_values.len]u32 = undefined;
             // uint32(value): a signed tag is sign extended (S13)
-            for (e.fields, 0..) |f, i| values[i] = @truncate(@as(u64, @bitCast(@as(i64, f.value))));
+            for (e.field_values, 0..) |value, i| values[i] = @truncate(@as(u64, @bitCast(@as(i64, value))));
             const final = values;
             return .{ .name = name, .values = &final, .bits = @bitSizeOf(e.tag_type) };
         },
@@ -338,7 +339,7 @@ fn build(arena: Allocator) !Schema {
     const classes = try arena.alloc(Class, n);
     for (classes, 0..) |*c, i| {
         if (jolt_os_class_name(@intCast(i)) != 0) return error.HarnessError;
-        const name = try arena.dupeZ(u8, cppResult(0));
+        const name = try arena.dupeSentinel(u8, cppResult(0), 0);
         if (jolt_os_class_schema(name) != 0) return error.HarnessError;
         c.* = try parseLine(arena, name, try arena.dupe(u8, cppResult(0)));
     }

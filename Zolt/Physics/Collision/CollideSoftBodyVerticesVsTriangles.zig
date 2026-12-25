@@ -121,10 +121,10 @@ test "CollideSoftBodyVerticesVsTriangles: interior, edge, back facing, thickness
         transform.mulVec3(Vec3.init(-0.5, -0.5, 1)), // Closest to the edge v0..v1 behind: back facing, ignored
         transform.mulVec3(Vec3.init(5, 5, 5)), // No triangle processed for this vertex
     };
-    var inv_masses = [_]f32{1} ** n;
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** n;
-    var penetrations = [_]f32{-math.flt_max} ** n;
-    var indices = [_]i32{-1} ** n;
+    var inv_masses: [n]f32 = @splat(1);
+    var planes: [n]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [n]f32 = @splat(-math.flt_max);
+    var indices: [n]i32 = @splat(-1);
     const begin = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
 
     var collider = CollideSoftBodyVerticesVsTriangles.init(transform, Vec3.one());

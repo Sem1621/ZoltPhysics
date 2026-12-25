@@ -299,7 +299,7 @@ pub fn LockFreeHashMap(comptime Key: type, comptime Value: type) type {
             // Construct the key/value pair
             const kv = self.lfhm_allocator.fromOffset(KeyValue, write_offset);
             std.debug.assert(@intFromPtr(kv) % @alignOf(KeyValue) == 0);
-            if (builtin.mode == .Debug) {
+            if (builtin.mode == .debug) {
                 const bytes: [*]u8 = @ptrCast(kv);
                 @memset(bytes[0..size], 0xcd);
             }
@@ -484,7 +484,7 @@ pub fn LockFreeHashMap(comptime Key: type, comptime Value: type) type {
             };
             if (!has_eql)
                 return a == b;
-            const Other = @typeInfo(@TypeOf(Key.eql)).@"fn".params[1].type.?;
+            const Other = @typeInfo(@TypeOf(Key.eql)).@"fn".param_types[1].?;
             return if (Other == Key) a.eql(b) else a.eql(&b);
         }
     };

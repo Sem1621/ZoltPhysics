@@ -36,6 +36,7 @@ const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
 const ParityHooks = @import("../ParityHooks.zig");
 const ConstraintsParity = @import("ConstraintsParity.zig");
+const Reflection = zolt.Reflection;
 
 const Checker = fw.Checker;
 const Rng = fw.Rng;
@@ -359,14 +360,14 @@ const TableObjects = struct {
         s.user_data = desc.user_data;
         s.object_layer = @intCast(desc.object_layer);
         s.collision_group = .init(if (desc.group_filter < self.filters.items.len) self.filters.items[desc.group_filter].get() else null, desc.group_id, desc.sub_group_id);
-        s.motion_type = @enumFromInt(desc.motion_type);
+        s.motion_type = @fromBackingInt(@intCast(desc.motion_type));
         s.allowed_dofs = .fromInt(@intCast(desc.allowed_dofs));
         s.allow_dynamic_or_kinematic = desc.allow_dynamic_or_kinematic != 0;
         s.is_sensor = desc.is_sensor != 0;
         s.collide_kinematic_vs_non_dynamic = desc.collide_kinematic_vs_non_dynamic != 0;
         s.use_manifold_reduction = desc.use_manifold_reduction != 0;
         s.apply_gyroscopic_force = desc.apply_gyroscopic_force != 0;
-        s.motion_quality = @enumFromInt(desc.motion_quality);
+        s.motion_quality = @fromBackingInt(@intCast(desc.motion_quality));
         s.enhanced_internal_edge_removal = desc.enhanced_internal_edge_removal != 0;
         s.allow_sleeping = desc.allow_sleeping != 0;
         s.friction = desc.friction;
@@ -378,7 +379,7 @@ const TableObjects = struct {
         s.gravity_factor = desc.gravity_factor;
         s.num_velocity_steps_override = desc.num_velocity_steps_override;
         s.num_position_steps_override = desc.num_position_steps_override;
-        s.override_mass_properties = @enumFromInt(desc.override_mass_properties);
+        s.override_mass_properties = @fromBackingInt(@intCast(desc.override_mass_properties));
         s.inertia_multiplier = desc.inertia_multiplier;
         s.mass_properties_override.mass = desc.mass;
         s.mass_properties_override.inertia = loadMat44(&desc.inertia);
@@ -491,7 +492,7 @@ fn zoltRun(allocator: Allocator, tables_desc: *const Tables, desc: *const Desc, 
     var filter_sub_groups: u32 = 0;
     for (desc.ops[0..desc.num_ops], 0..) |*op, o| {
         result.stabilize[o] = none;
-        switch (@as(OpKind, @enumFromInt(op.kind))) {
+        switch (@as(OpKind, @fromBackingInt(@intCast(op.kind)))) {
             .stabilize => result.stabilize[o] = @intFromBool(try s.stabilize()),
             .calculate_constraint_priorities => try s.calculateConstraintPriorities(.{ .base_priority = op.base_priority }),
             .disable_parent_child_collisions => {
@@ -736,10 +737,10 @@ const Gen = struct {
         // decompose, CalculateConstraintPriorities of an unordered skeleton or with an overflowing base priority)
         d.num_ops = @intCast(1 + self.index(max_ops));
         for (d.ops[0..d.num_ops]) |*op| {
-            var kind: OpKind = @enumFromInt(self.index(6));
+            var kind: OpKind = @fromBackingInt(@intCast(self.index(6)));
             if (kind == .calculate_constraint_priorities and !ordered and !release_only)
                 kind = .stabilize;
-            op.* = .{ .kind = @intFromEnum(kind) };
+            op.* = .{ .kind = @backingInt(kind) };
             switch (kind) {
                 .calculate_constraint_priorities => op.base_priority = if (release_only and self.oneIn(3)) 0xffffffff - @as(u32, @intCast(self.index(4))) else @intCast(self.index(100)),
                 .disable_parent_child_collisions_with_matrices => op.min_separation_distance = if (self.oneIn(3)) 0 else self.float(0, 0.3),
@@ -828,7 +829,7 @@ fn countPriorityBranches(desc: *const Desc, stats: *Stats) void {
         if (p.parent >= @as(i32, @intCast(j))) ordered = false;
     }
     for (desc.ops[0..desc.num_ops]) |op| {
-        if (op.kind != @intFromEnum(OpKind.calculate_constraint_priorities)) continue;
+        if (op.kind != @backingInt(OpKind.calculate_constraint_priorities)) continue;
         if (op.base_priority +% desc.num_joints <= op.base_priority) stats.priority_base_overflows += 1;
         if (!ordered) stats.priority_unordered_skeletons += 1;
     }
@@ -836,7 +837,7 @@ fn countPriorityBranches(desc: *const Desc, stats: *Stats) void {
 
 /// Compare two results field by field: the first differing field (and element) is reported with both values
 fn checkResult(checker: *Checker, case: usize, what: []const u8, z: *const Result, j: *const Result) void {
-    inline for (@typeInfo(Result).@"struct".fields) |field| {
+    inline for (Reflection.structFields(Result)) |field| {
         const zv = @field(z, field.name);
         const jv = @field(j, field.name);
         if (!fw.sameValue(zv, jv)) {

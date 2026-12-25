@@ -409,7 +409,7 @@ fn zoltProperties(shape: *const Shape, input: *const PropertiesInput) Properties
     var o = std.mem.zeroes(PropertiesOutput);
     const scale = vec3(input.scale);
     const transform = mat44(input.transform);
-    o.sub_type = @intFromEnum(shape.getSubType());
+    o.sub_type = @backingInt(shape.getSubType());
     o.getters = getters(shape);
     o.local_bounds = boxArr(shape.getLocalBounds());
     o.world_bounds = boxArr(shape.getWorldSpaceBounds(transform, scale));
@@ -844,7 +844,7 @@ test "Cylinders parity: settings, Jolt's error texts, sub types and getters" {
         var shape = try createShape(allocator, desc, &zolt_error);
         const zolt_valid: c_int = @intFromBool(shape != null);
         if (shape) |*s| {
-            zolt_sub_type = @intFromEnum(s.get().?.getSubType());
+            zolt_sub_type = @backingInt(s.get().?.getSubType());
             zolt_getters = getters(s.get().?);
             s.deinit();
         }
@@ -911,7 +911,7 @@ test "Cylinders parity: support functions of every mode" {
         const convex = shape.get().?.cast(ConvexShape);
         for ([_]ConvexShape.SupportMode{ .exclude_convex_radius, .include_convex_radius, .default }) |mode| {
             var jolt_points: [8 * 3]f32 = @splat(0);
-            const jolt_radius = jolt.jolt_cylinders_support(&desc, @intFromEnum(mode), &scale, &directions, 8, &jolt_points);
+            const jolt_radius = jolt.jolt_cylinders_support(&desc, @backingInt(mode), &scale, &directions, 8, &jolt_points);
             var buffer: ConvexShape.SupportBuffer = .{};
             const support = convex.getSupportFunction(mode, &buffer, vec3(scale));
             var zolt_points: [8 * 3]f32 = @splat(0);

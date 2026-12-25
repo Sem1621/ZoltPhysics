@@ -673,8 +673,8 @@ fn zoltCatalogue(allocator: Allocator, materials: *const Materials, in: *const C
         s.u(1);
         const shape: *const Shape = result.getPtr().?;
         shapes.appendAssumeCapacity(.init(shape));
-        s.u(@intFromEnum(shape.getType()));
-        s.u(@intFromEnum(shape.getSubType()));
+        s.u(@backingInt(shape.getType()));
+        s.u(@backingInt(shape.getSubType()));
         s.box(shape.getLocalBounds());
         s.v3(shape.getCenterOfMass());
         s.f(shape.getInnerRadius());
@@ -718,7 +718,7 @@ const PairwiseFilter = struct {
 
     pub fn shouldCollide(self: *const PairwiseFilter, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.add(1);
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
         self.log.add(self.base.body_id2.getIndexAndSequenceNumber());
         return !self.reject(sub_shape_id_of_shape2.getValue() *% 0x9e3779b1);
@@ -726,9 +726,9 @@ const PairwiseFilter = struct {
 
     pub fn shouldCollidePair(self: *const PairwiseFilter, shape1: *const Shape, sub_shape_id_of_shape1: SubShapeID, shape2: *const Shape, sub_shape_id_of_shape2: SubShapeID) bool {
         self.log.add(2);
-        self.log.add(@intFromEnum(shape1.getSubType()));
+        self.log.add(@backingInt(shape1.getSubType()));
         self.log.add(sub_shape_id_of_shape1.getValue());
-        self.log.add(@intFromEnum(shape2.getSubType()));
+        self.log.add(@backingInt(shape2.getSubType()));
         self.log.add(sub_shape_id_of_shape2.getValue());
         self.log.add(self.base.body_id2.getIndexAndSequenceNumber());
         return !self.reject(sub_shape_id_of_shape1.getValue() *% 0x9e3779b1 +% sub_shape_id_of_shape2.getValue() *% 0x85ebca6b);
@@ -1002,7 +1002,7 @@ fn zoltTransformedShape(allocator: Allocator, materials: *const Materials, shape
                     break;
                 };
             s.u(index);
-            s.u(@intFromEnum(hit.shape.get().?.getSubType()));
+            s.u(@backingInt(hit.shape.get().?.getSubType()));
             s.r3(hit.shape_position_com);
             s.q(hit.shape_rotation);
             s.v3(hit.getShapeScale());
@@ -1906,7 +1906,7 @@ pub const Built = struct {
         errdefer self.leaf_types.deinit(allocator);
         errdefer self.multi_block.deinit(allocator);
         for (self.cat.nodes.items, 0..) |n, i| {
-            const own: u64 = @as(u64, 1) << @intCast(@intFromEnum(self.shapes.items[i].get().?.getSubType()));
+            const own: u64 = @as(u64, 1) << @intCast(@backingInt(self.shapes.items[i].get().?.getSubType()));
             const leaves: u64 = switch (n.kind) {
                 .scaled, .rotated_translated, .offset_center_of_mass => self.leaf_types.items[n.child],
                 .static_compound, .mutable_compound => blk: {
@@ -1960,8 +1960,8 @@ pub const Built = struct {
             if (set1 & (@as(u64, 1) << @intCast(t1)) == 0) continue;
             for (0..64) |t2| {
                 if (set2 & (@as(u64, 1) << @intCast(t2)) == 0) continue;
-                const s1: ShapeSubType = @enumFromInt(t1);
-                const s2: ShapeSubType = @enumFromInt(t2);
+                const s1: ShapeSubType = @fromBackingInt(@intCast(t1));
+                const s2: ShapeSubType = @fromBackingInt(@intCast(t2));
                 if (cast) {
                     if (RegisterTypes.registry.getCastShape(s1, s2) == @as(CollisionDispatch.CastShape, &CollisionDispatch.castUnsupported)) return false;
                 } else {
@@ -2064,7 +2064,7 @@ fn collideEarlyOutAllowed(collector: c_int) bool {
 
 /// User1..8 and UserConvex1..8 (the parity build registers functions for some of them, see ShapeCoreUserTypes.zig)
 fn isUserType(t: ShapeSubType) bool {
-    return @intFromEnum(t) >= @intFromEnum(ShapeSubType.user1) and @intFromEnum(t) <= @intFromEnum(ShapeSubType.user_convex8);
+    return @backingInt(t) >= @backingInt(ShapeSubType.user1) and @backingInt(t) <= @backingInt(ShapeSubType.user_convex8);
 }
 
 test "Pairwise parity: dispatch tables" {
@@ -2085,7 +2085,7 @@ test "Pairwise parity: dispatch tables" {
             const zolt_cast: c_int = if (s == @as(CollisionDispatch.CastShape, &CollisionDispatch.castUnsupported)) -1 else if (s == @as(CollisionDispatch.CastShape, &CollisionDispatch.reversedCastShape)) -2 else 1;
             var jolt_collide: c_int = 0;
             var jolt_cast: c_int = 0;
-            jolt.pw_dispatch(@intFromEnum(t1), @intFromEnum(t2), &jolt_collide, &jolt_cast);
+            jolt.pw_dispatch(@backingInt(t1), @backingInt(t2), &jolt_collide, &jolt_cast);
             if (zolt_collide != jolt_collide or zolt_cast != jolt_cast) {
                 if (mismatches < 10)
                     std.debug.print("dispatch {s} vs {s}: zolt collide {d} cast {d}, jolt collide {d} cast {d}\n", .{ @tagName(t1), @tagName(t2), zolt_collide, zolt_cast, jolt_collide, jolt_cast });
@@ -2385,7 +2385,7 @@ test "Pairwise parity: collide and cast" {
 
     const built = try Built.init(allocator, try makeCatalogue(allocator), buffer);
     defer built.deinit();
-    try sweepPairs(allocator, built, buffer, 0x12345678, if (builtin.mode == .Debug) 16 else 64, null);
+    try sweepPairs(allocator, built, buffer, 0x12345678, if (builtin.mode == .debug) 16 else 64, null);
 }
 
 test "Pairwise parity: TransformedShape queries" {
@@ -2395,7 +2395,7 @@ test "Pairwise parity: TransformedShape queries" {
 
     const built = try Built.init(allocator, try makeCatalogue(allocator), buffer);
     defer built.deinit();
-    try sweepTransformedShapes(allocator, built, buffer, 0x7a5f00d, if (builtin.mode == .Debug) 2400 else 12000, null);
+    try sweepTransformedShapes(allocator, built, buffer, 0x7a5f00d, if (builtin.mode == .debug) 2400 else 12000, null);
 }
 
 test "Pairwise parity: random catalogue" {
@@ -2405,8 +2405,8 @@ test "Pairwise parity: random catalogue" {
 
     const built = try Built.init(allocator, try makeRandomCatalogue(allocator, 0x9e3779b9), buffer);
     defer built.deinit();
-    try sweepPairs(allocator, built, buffer, 0x51ed270b, if (builtin.mode == .Debug) 8 else 32, null);
-    try sweepTransformedShapes(allocator, built, buffer, 0x2545f491, if (builtin.mode == .Debug) 800 else 8000, null);
+    try sweepPairs(allocator, built, buffer, 0x51ed270b, if (builtin.mode == .debug) 8 else 32, null);
+    try sweepTransformedShapes(allocator, built, buffer, 0x2545f491, if (builtin.mode == .debug) 800 else 8000, null);
 }
 
 test "Pairwise parity: soft_body (SoftBodyShape against the catalogue)" {
@@ -2416,6 +2416,6 @@ test "Pairwise parity: soft_body (SoftBodyShape against the catalogue)" {
 
     const built = try Built.init(allocator, try makeSoftBodyCatalogue(allocator), buffer);
     defer built.deinit();
-    try sweepPairs(allocator, built, buffer, 0x5b0d7a11, if (builtin.mode == .Debug) 16 else 64, .soft_body);
-    try sweepTransformedShapes(allocator, built, buffer, 0x5b0d7a12, if (builtin.mode == .Debug) 2400 else 12000, .soft_body);
+    try sweepPairs(allocator, built, buffer, 0x5b0d7a11, if (builtin.mode == .debug) 16 else 64, .soft_body);
+    try sweepTransformedShapes(allocator, built, buffer, 0x5b0d7a12, if (builtin.mode == .debug) 2400 else 12000, .soft_body);
 }

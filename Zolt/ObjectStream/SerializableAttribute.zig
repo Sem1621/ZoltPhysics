@@ -21,6 +21,7 @@ const RTTI = @import("../Core/RTTI.zig").RTTI;
 const ObjectStreamIn = @import("ObjectStreamIn.zig").ObjectStreamIn;
 const ObjectStreamOut = @import("ObjectStreamOut.zig").ObjectStreamOut;
 const typed = @import("SerializableAttributeTyped.zig");
+const Reflection = @import("../Core/Reflection.zig");
 
 /// Data type (EOSDataType)
 pub const OSDataType = enum(u32) {
@@ -67,11 +68,11 @@ pub const OSDataType = enum(u32) {
 
 comptime {
     // The binary token values (the order of ObjectStreamTypes.h)
-    std.debug.assert(@intFromEnum(OSDataType.t_uint8) == 5);
-    std.debug.assert(@intFromEnum(OSDataType.t_float3) == 13);
-    std.debug.assert(@intFromEnum(OSDataType.t_double) == 18);
-    std.debug.assert(@intFromEnum(OSDataType.t_uvec4) == 23);
-    std.debug.assert(@intFromEnum(OSDataType.invalid) == 24);
+    std.debug.assert(@backingInt(OSDataType.t_uint8) == 5);
+    std.debug.assert(@backingInt(OSDataType.t_float3) == 13);
+    std.debug.assert(@backingInt(OSDataType.t_double) == 18);
+    std.debug.assert(@backingInt(OSDataType.t_uvec4) == 23);
+    std.debug.assert(@backingInt(OSDataType.invalid) == 24);
 }
 
 /// Attributes are members of classes that need to be serialized.
@@ -270,11 +271,11 @@ fn normalize(comptime name: []const u8) []const u8 {
 fn checkDefault(comptime T: type, comptime decl: AttributeDecl, comptime field_name: []const u8) void {
     var Owner: type = T;
     for (decl.path[0 .. decl.path.len - 1]) |f| Owner = @FieldType(Owner, f);
-    const field = for (@typeInfo(Owner).@"struct".fields) |f| {
+    const field = for (Reflection.structFields(Owner)) |f| {
         if (std.mem.eql(u8, f.name, field_name)) break f;
     } else unreachable;
     if (field.type == []u8 or field.type == []const u8) {
-        const default = field.defaultValue() orelse
+        const default = field.attrs.defaultValue(field.type) orelse
             @compileError(@typeName(Owner) ++ "." ++ field_name ++ " (attribute " ++ decl.name ++ ") needs a default value (an empty string)");
         if (default.len != 0)
             @compileError(@typeName(Owner) ++ "." ++ field_name ++ " (attribute " ++ decl.name ++ ") must default to an empty string: ObjectStreamIn frees the old string with the object's allocator");

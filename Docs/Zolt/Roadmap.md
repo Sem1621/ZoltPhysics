@@ -1,6 +1,6 @@
 # Zolt Roadmap
 
-The plan for porting Jolt Physics (~91k lines of C++ in scope) to Zig 0.16. Phases follow the
+The plan for porting Jolt Physics (~91k lines of C++ in scope) to Zig 0.17. Phases follow the
 `#include` dependency graph, so every phase can be compiled and tested on its own. Per-file status
 lives in [Progress.md](Progress.md) (generated); `python3 tools/port_status.py --next` lists the
 files whose dependencies are already ported.

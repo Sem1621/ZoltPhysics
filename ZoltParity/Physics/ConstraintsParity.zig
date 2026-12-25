@@ -55,6 +55,7 @@
 const std = @import("std");
 const zolt = @import("zolt");
 const fw = @import("../ParityFramework.zig");
+const Reflection = zolt.Reflection;
 
 const Checker = fw.Checker;
 
@@ -249,7 +250,7 @@ fn loadMat44(m: []const f32) Mat44 {
 /// CSLoadSpring: mode, frequency / stiffness, damping
 fn loadSpring(mode: u32, f: []const f32) SpringSettings {
     var s: SpringSettings = .{};
-    s.mode = @enumFromInt(@as(u8, @intCast(mode)));
+    s.mode = @fromBackingInt(@intCast(@as(u8, @intCast(mode))));
     s.frequency = f[0];
     s.damping = f[1];
     return s;
@@ -362,7 +363,7 @@ const Rec = struct {
     }
 
     fn spring(self: *Rec, s: SpringSettings) void {
-        self.i(@as(u8, @intFromEnum(s.mode)));
+        self.i(@as(u8, @backingInt(s.mode)));
         self.f(s.frequency);
         self.f(s.damping);
     }
@@ -444,13 +445,13 @@ const World = struct {
         const com_offset = load3(&desc.com_offset);
         if (!com_offset.eql(Vec3.zero()))
             shape.set((try OffsetCenterOfMassShape.create(self.allocator, shape.get().?, com_offset)).asShape());
-        var settings = BodyCreationSettings.initWithShape(shape.get().?, loadR3(&desc.position), loadQuat(&desc.rotation), @enumFromInt(desc.motion_type), 0);
+        var settings = BodyCreationSettings.initWithShape(shape.get().?, loadR3(&desc.position), loadQuat(&desc.rotation), @fromBackingInt(@intCast(desc.motion_type)), 0);
         defer settings.deinit();
         settings.linear_velocity = load3(&desc.linear_velocity);
         settings.angular_velocity = load3(&desc.angular_velocity);
         settings.allowed_dofs = .fromInt(@intCast(desc.allowed_dofs));
         settings.allow_dynamic_or_kinematic = desc.allow_dynamic_or_kinematic != 0;
-        settings.override_mass_properties = @enumFromInt(desc.override_mass_properties);
+        settings.override_mass_properties = @fromBackingInt(@intCast(desc.override_mass_properties));
         settings.inertia_multiplier = desc.inertia_multiplier;
         settings.mass_properties_override.mass = desc.mass;
         settings.mass_properties_override.inertia = loadMat44(&desc.inertia);
@@ -492,7 +493,7 @@ const FixedKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.auto_detect_point = d.i[1] != 0;
         s.point1 = loadR3(d.r[0..3]);
         s.axis_x1 = load3(d.f[0..3]);
@@ -519,10 +520,10 @@ const FixedKind = struct {
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         _ = c;
         const d = &sc.settings;
-        const world = d.i[0] == @intFromEnum(ConstraintSpace.world_space);
+        const world = d.i[0] == @backingInt(ConstraintSpace.world_space);
         const auto = world and d.i[1] != 0;
-        const can1 = sc.body[0].fixed_to_world == 0 and (sc.body[0].motion_type != @intFromEnum(MotionType.static) or sc.body[0].allow_dynamic_or_kinematic != 0);
-        const can2 = sc.body[1].motion_type != @intFromEnum(MotionType.static) or sc.body[1].allow_dynamic_or_kinematic != 0;
+        const can1 = sc.body[0].fixed_to_world == 0 and (sc.body[0].motion_type != @backingInt(MotionType.static) or sc.body[0].allow_dynamic_or_kinematic != 0);
+        const can2 = sc.body[1].motion_type != @backingInt(MotionType.static) or sc.body[1].allow_dynamic_or_kinematic != 0;
         cov.hit("local space", !world);
         cov.hit("world space, given points", world and !auto);
         cov.hit("auto detect, body 1 static", auto and !can1);
@@ -540,7 +541,7 @@ const PointKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.point1 = loadR3(d.r[0..3]);
         s.point2 = loadR3(d.r[3..6]);
         return s;
@@ -550,8 +551,8 @@ const PointKind = struct {
         _ = d;
         _ = allocator;
         switch (op.op) {
-            16 => c.setPoint1(@enumFromInt(@as(i32, @bitCast(op.i[0]))), loadR3(&op.r)),
-            17 => c.setPoint2(@enumFromInt(@as(i32, @bitCast(op.i[0]))), loadR3(&op.r)),
+            16 => c.setPoint1(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0])))), loadR3(&op.r)),
+            17 => c.setPoint2(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0])))), loadR3(&op.r)),
             else => {
                 std.debug.print("point: unknown operation {d}\n", .{op.op});
                 return error.UnknownOperation;
@@ -567,13 +568,13 @@ const PointKind = struct {
 
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         _ = c;
-        cov.hit("local space", sc.settings.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-        cov.hit("world space", sc.settings.i[0] == @intFromEnum(ConstraintSpace.world_space));
+        cov.hit("local space", sc.settings.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+        cov.hit("world space", sc.settings.i[0] == @backingInt(ConstraintSpace.world_space));
         var set_world = false;
         var set_local = false;
         for (sc.ops[0..sc.num_ops]) |op| {
             if (op.op == 16 or op.op == 17) {
-                if (op.i[0] == @intFromEnum(ConstraintSpace.world_space)) set_world = true else set_local = true;
+                if (op.i[0] == @backingInt(ConstraintSpace.world_space)) set_world = true else set_local = true;
             }
         }
         cov.hit("SetPoint in world space", set_world);
@@ -589,7 +590,7 @@ const HingeKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.point1 = loadR3(d.r[0..3]);
         s.hinge_axis1 = load3(d.f[0..3]);
         s.normal_axis1 = load3(d.f[3..6]);
@@ -610,7 +611,7 @@ const HingeKind = struct {
         const f = &op.f;
         switch (op.op) {
             16 => c.setMaxFrictionTorque(f[0]),
-            17 => c.setMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
+            17 => c.setMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
             18 => c.setTargetAngularVelocity(f[0]),
             19 => c.setTargetAngle(f[0]),
             20 => c.setTargetOrientationBS(loadQuat(f[0..4])),
@@ -634,7 +635,7 @@ const HingeKind = struct {
         rec.f(c.getCurrentAngle());
         rec.f(c.getMaxFrictionTorque());
         rec.motor(c.getMotorSettings());
-        rec.i(@bitCast(@intFromEnum(c.getMotorState())));
+        rec.i(@bitCast(@backingInt(c.getMotorState())));
         rec.f(c.getTargetAngularVelocity());
         rec.f(c.getTargetAngle());
         rec.f(c.getLimitsMin());
@@ -657,7 +658,7 @@ const HingeKind = struct {
         const limits_min = d.f[12];
         const limits_max = d.f[13];
         const has_limits = limits_min > -math.pi or limits_max < math.pi;
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
         cov.hit("same frames on both bodies", load3(d.f[0..3]).eql(load3(d.f[6..9])) and load3(d.f[3..6]).eql(load3(d.f[9..12])));
         cov.hit("body 1 is fixed to world", sc.body[0].fixed_to_world != 0);
         cov.hit("settings with equal limits (soft)", limits_min == limits_max);
@@ -709,7 +710,7 @@ const SliderKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.auto_detect_point = d.i[1] != 0;
         s.point1 = loadR3(d.r[0..3]);
         s.point2 = loadR3(d.r[3..6]);
@@ -734,7 +735,7 @@ const SliderKind = struct {
         _ = allocator;
         switch (op.op) {
             16 => c.setMaxFrictionForce(op.f[0]),
-            17 => c.setMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
+            17 => c.setMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
             18 => c.setTargetVelocity(op.f[0]),
             19 => c.setTargetPosition(op.f[0]),
             20 => c.setLimits(op.f[0], op.f[1]),
@@ -751,7 +752,7 @@ const SliderKind = struct {
         rec.f(c.getCurrentPosition());
         rec.f(c.getMaxFrictionForce());
         rec.motor(c.getMotorSettings());
-        rec.i(@bitCast(@intFromEnum(c.getMotorState())));
+        rec.i(@bitCast(@backingInt(c.getMotorState())));
         rec.f(c.getTargetVelocity());
         rec.f(c.getTargetPosition());
         rec.f(c.getLimitsMin());
@@ -766,10 +767,10 @@ const SliderKind = struct {
 
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         const d = &sc.settings;
-        const world = d.i[0] == @intFromEnum(ConstraintSpace.world_space);
+        const world = d.i[0] == @backingInt(ConstraintSpace.world_space);
         const auto = world and d.i[1] != 0;
-        const can1 = sc.body[0].fixed_to_world == 0 and (sc.body[0].motion_type != @intFromEnum(MotionType.static) or sc.body[0].allow_dynamic_or_kinematic != 0);
-        const can2 = sc.body[1].motion_type != @intFromEnum(MotionType.static) or sc.body[1].allow_dynamic_or_kinematic != 0;
+        const can1 = sc.body[0].fixed_to_world == 0 and (sc.body[0].motion_type != @backingInt(MotionType.static) or sc.body[0].allow_dynamic_or_kinematic != 0);
+        const can2 = sc.body[1].motion_type != @backingInt(MotionType.static) or sc.body[1].allow_dynamic_or_kinematic != 0;
         cov.hit("local space", !world);
         cov.hit("world space, given points", world and !auto);
         cov.hit("auto detect, body 1 static", auto and !can1);
@@ -816,7 +817,7 @@ const DistanceKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.point1 = loadR3(d.r[0..3]);
         s.point2 = loadR3(d.r[3..6]);
         s.min_distance = d.f[0];
@@ -847,8 +848,8 @@ const DistanceKind = struct {
 
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         const d = &sc.settings;
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-        cov.hit("world space", d.i[0] == @intFromEnum(ConstraintSpace.world_space));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+        cov.hit("world space", d.i[0] == @backingInt(ConstraintSpace.world_space));
         cov.hit("body 1 is fixed to world", sc.body[0].fixed_to_world != 0);
         coverMotionTypes(cov, sc, true);
 
@@ -889,9 +890,9 @@ const DistanceKind = struct {
 
     /// The motion types of the bodies (`with_kinematic`: the kind supports kinematic bodies)
     fn coverMotionTypes(cov: *Coverage, sc: *const CSScenario, comptime with_kinematic: bool) void {
-        const static: u32 = @intFromEnum(MotionType.static);
-        const kinematic: u32 = @intFromEnum(MotionType.kinematic);
-        const dynamic: u32 = @intFromEnum(MotionType.dynamic);
+        const static: u32 = @backingInt(MotionType.static);
+        const kinematic: u32 = @backingInt(MotionType.kinematic);
+        const dynamic: u32 = @backingInt(MotionType.dynamic);
         cov.hit("body 1 static", sc.body[0].fixed_to_world == 0 and sc.body[0].motion_type == static);
         cov.hit("body 1 dynamic", sc.body[0].motion_type == dynamic);
         cov.hit("body 2 static", sc.body[1].motion_type == static);
@@ -922,7 +923,7 @@ const ConeKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.point1 = loadR3(d.r[0..3]);
         s.twist_axis1 = load3(d.f[0..3]);
         s.point2 = loadR3(d.r[3..6]);
@@ -955,8 +956,8 @@ const ConeKind = struct {
         for (sc.ops[0..sc.num_ops]) |op| {
             if (op.op == 16) set_angle = true;
         }
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-        cov.hit("world space", d.i[0] == @intFromEnum(ConstraintSpace.world_space));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+        cov.hit("world space", d.i[0] == @backingInt(ConstraintSpace.world_space));
         cov.hit("same twist axes", load3(d.f[0..3]).eql(load3(d.f[3..6])));
         cov.hit("half cone angle 0", d.f[6] == 0.0);
         cov.hit("half cone angle pi", d.f[6] == std.math.pi);
@@ -975,8 +976,8 @@ const SwingTwistKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
-        s.swing_type = @enumFromInt(@as(u8, @truncate(d.i[1])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
+        s.swing_type = @fromBackingInt(@intCast(@as(u8, @truncate(d.i[1]))));
         s.position1 = loadR3(d.r[0..3]);
         s.twist_axis1 = load3(d.f[0..3]);
         s.plane_axis1 = load3(d.f[3..6]);
@@ -1003,8 +1004,8 @@ const SwingTwistKind = struct {
             18 => c.setTwistMinAngle(f[0]),
             19 => c.setTwistMaxAngle(f[0]),
             20 => c.setMaxFrictionTorque(f[0]),
-            21 => c.setSwingMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
-            22 => c.setTwistMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
+            21 => c.setSwingMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
+            22 => c.setTwistMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
             23 => c.setTargetAngularVelocityCS(load3(f[0..3])),
             24 => c.setTargetAngularVelocityBS(load3(f[0..3])),
             25 => c.setTargetOrientationCS(loadQuat(f[0..4])),
@@ -1030,8 +1031,8 @@ const SwingTwistKind = struct {
         rec.motor(c.getSwingMotorSettings());
         rec.motor(c.getTwistMotorSettings());
         rec.f(c.getMaxFrictionTorque());
-        rec.i(@bitCast(@intFromEnum(c.getSwingMotorState())));
-        rec.i(@bitCast(@intFromEnum(c.getTwistMotorState())));
+        rec.i(@bitCast(@backingInt(c.getSwingMotorState())));
+        rec.i(@bitCast(@backingInt(c.getTwistMotorState())));
         rec.v3(c.getTargetAngularVelocityCS());
         rec.q(c.getTargetOrientationCS());
         rec.q(c.getRotationInConstraintSpace());
@@ -1075,8 +1076,8 @@ const SwingTwistKind = struct {
             }
         }
         const stc = &c.swing_twist_constraint_part;
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-        cov.hit("world space", d.i[0] == @intFromEnum(ConstraintSpace.world_space));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+        cov.hit("world space", d.i[0] == @backingInt(ConstraintSpace.world_space));
         cov.hit("cone swing", d.i[1] == 0);
         cov.hit("pyramid swing", d.i[1] == 1);
         cov.hit("twist locked", d.f[14] == 0.0 and d.f[15] == 0.0);
@@ -1115,8 +1116,8 @@ const SixDOFKind = struct {
         const i = &d.i;
         const f = &d.f;
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(i[0])));
-        s.swing_type = @enumFromInt(@as(u8, @intCast(i[1])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(i[0]))));
+        s.swing_type = @fromBackingInt(@intCast(@as(u8, @intCast(i[1]))));
         s.position1 = loadR3(d.r[0..3]);
         s.axis_x1 = load3(f[0..3]);
         s.axis_y1 = load3(f[3..6]);
@@ -1124,7 +1125,7 @@ const SixDOFKind = struct {
         s.axis_x2 = load3(f[6..9]);
         s.axis_y2 = load3(f[9..12]);
         for (0..Axis.num) |a| {
-            const axis: Axis = @enumFromInt(a);
+            const axis: Axis = @fromBackingInt(@intCast(a));
             s.max_friction[a] = f[12 + a];
             switch (i[11 + a]) {
                 1 => s.setLimitedAxis(axis, f[18 + a], f[24 + a]),
@@ -1150,15 +1151,15 @@ const SixDOFKind = struct {
         switch (op.op) {
             16 => c.setTranslationLimits(load3(f[0..3]), load3(f[3..6])),
             17 => c.setRotationLimits(load3(f[0..3]), load3(f[3..6])),
-            18 => c.setLimitsSpringSettings(@enumFromInt(i[0]), loadSpring(i[1], f[0..2])),
-            19 => c.setMaxFriction(@enumFromInt(i[0]), f[0]),
-            20 => c.setMotorState(@enumFromInt(i[0]), @enumFromInt(@as(i32, @bitCast(i[1])))),
+            18 => c.setLimitsSpringSettings(@fromBackingInt(@intCast(i[0])), loadSpring(i[1], f[0..2])),
+            19 => c.setMaxFriction(@fromBackingInt(@intCast(i[0])), f[0]),
+            20 => c.setMotorState(@fromBackingInt(@intCast(i[0])), @fromBackingInt(@intCast(@as(i32, @bitCast(i[1]))))),
             21 => c.setTargetVelocityCS(load3(f[0..3])),
             22 => c.setTargetAngularVelocityCS(load3(f[0..3])),
             23 => c.setTargetPositionCS(load3(f[0..3])),
             24 => c.setTargetOrientationCS(loadQuat(f[0..4])),
             25 => c.setTargetOrientationBS(loadQuat(f[0..4])),
-            26 => c.getMotorSettingsMut(@enumFromInt(i[0])).* = loadMotor(i[1], f[0..6]),
+            26 => c.getMotorSettingsMut(@fromBackingInt(@intCast(i[0]))).* = loadMotor(i[1], f[0..6]),
             else => {
                 std.debug.print("six_dof: unknown operation {d}\n", .{op.op});
                 return error.UnknownOperation;
@@ -1168,13 +1169,13 @@ const SixDOFKind = struct {
 
     pub fn recordGetters(rec: *Rec, c: *const Constraint) void {
         for (0..Axis.num) |a| {
-            const axis: Axis = @enumFromInt(a);
+            const axis: Axis = @fromBackingInt(@intCast(a));
             rec.f(c.getLimitsMin(axis));
             rec.f(c.getLimitsMax(axis));
             rec.b(c.isFixedAxis(axis));
             rec.b(c.isFreeAxis(axis));
             rec.f(c.getMaxFriction(axis));
-            rec.i(@bitCast(@intFromEnum(c.getMotorState(axis))));
+            rec.i(@bitCast(@backingInt(c.getMotorState(axis))));
             rec.motor(c.getMotorSettings(axis));
             if (a < Axis.num_translation)
                 rec.spring(c.getLimitsSpringSettings(axis).*);
@@ -1197,7 +1198,7 @@ const SixDOFKind = struct {
     /// CSRecordSettingsGetters: IsFreeAxis / IsFixedAxis of the settings
     pub fn recordSettingsGetters(rec: *Rec, s: *const Settings) void {
         for (0..Axis.num) |a| {
-            const axis: Axis = @enumFromInt(a);
+            const axis: Axis = @fromBackingInt(@intCast(a));
             rec.b(s.isFreeAxis(axis));
             rec.b(s.isFixedAxis(axis));
         }
@@ -1206,7 +1207,7 @@ const SixDOFKind = struct {
     /// The branches the scenarios must reach (at most 28: Coverage holds 32 names, the driver adds 4)
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         const d = &sc.settings;
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
         cov.hit("pyramid swing type", d.i[1] == 1);
         cov.hit("same frames on both bodies", load3(d.f[0..3]).eql(load3(d.f[6..9])) and load3(d.f[3..6]).eql(load3(d.f[9..12])));
         cov.hit("body 1 is fixed to world", sc.body[0].fixed_to_world != 0);
@@ -1249,7 +1250,7 @@ const SixDOFKind = struct {
         var translation_motor_active = false;
         var rotation_motor_active = false;
         for (0..3) |k| {
-            if (c.translation_constraint_part[k].isActive() and !c.isFixedAxis(@enumFromInt(k))) limit_active = true;
+            if (c.translation_constraint_part[k].isActive() and !c.isFixedAxis(@fromBackingInt(@intCast(k)))) limit_active = true;
             if (c.motor_translation_constraint_part[k].isActive()) translation_motor_active = true;
             if (c.motor_rotation_constraint_part[k].isActive()) rotation_motor_active = true;
         }
@@ -1257,7 +1258,7 @@ const SixDOFKind = struct {
         cov.hit("swing twist part active", c.swing_twist_constraint_part.isActive());
         cov.hit("translation and rotation motor / friction parts active", translation_motor_active and rotation_motor_active);
         cov.hit("rotation position motors on several axes", @popCount(c.rotation_position_motor_active) >= 2);
-        cov.hit("no dynamic body (kinematic / static pairs)", sc.body[0].motion_type != @intFromEnum(MotionType.dynamic) and sc.body[1].motion_type != @intFromEnum(MotionType.dynamic));
+        cov.hit("no dynamic body (kinematic / static pairs)", sc.body[0].motion_type != @backingInt(MotionType.dynamic) and sc.body[1].motion_type != @backingInt(MotionType.dynamic));
     }
 };
 
@@ -1289,7 +1290,7 @@ const PathKind = struct {
         s.path_fraction = d.f[7];
         s.max_friction_force = d.f[8];
         s.position_motor_settings = loadMotor(d.i[4], d.f[9..15]);
-        s.rotation_constraint_type = @enumFromInt(@as(i32, @bitCast(d.i[3])));
+        s.rotation_constraint_type = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[3]))));
         return s;
     }
 
@@ -1301,7 +1302,7 @@ const PathKind = struct {
                 try c.setPath(path.get(), op.f[0]);
             },
             17 => c.setMaxFrictionForce(op.f[0]),
-            18 => c.setPositionMotorState(@enumFromInt(@as(i32, @bitCast(op.i[0])))),
+            18 => c.setPositionMotorState(@fromBackingInt(@intCast(@as(i32, @bitCast(op.i[0]))))),
             19 => c.setTargetVelocity(op.f[0]),
             20 => c.setTargetPathFraction(op.f[0]),
             21 => c.getPositionMotorSettingsMut().* = loadMotor(op.i[0], op.f[0..6]),
@@ -1327,7 +1328,7 @@ const PathKind = struct {
         rec.f(c.getPathFraction());
         rec.f(c.getMaxFrictionForce());
         rec.motor(c.getPositionMotorSettings());
-        rec.i(@bitCast(@intFromEnum(c.getPositionMotorState())));
+        rec.i(@bitCast(@backingInt(c.getPositionMotorState())));
         rec.f(c.getTargetVelocity());
         rec.f(c.getTargetPathFraction());
         rec.v2(c.getTotalLambdaPosition());
@@ -1420,8 +1421,8 @@ fn makeReferenceSlider(allocator: Allocator, body: *Body, axis: []const f32, nor
 /// the constraint part at the end
 fn gearCoverage(cov: *Coverage, sc: *const CSScenario, part_active: bool, position_error: ?f32) void {
     const d = &sc.settings;
-    cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-    cov.hit("world space", d.i[0] == @intFromEnum(ConstraintSpace.world_space));
+    cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+    cov.hit("world space", d.i[0] == @backingInt(ConstraintSpace.world_space));
     cov.hit("SetRatio", d.i[1] != 0);
     cov.hit("negative ratio", d.i[1] == 0 and d.f[6] < 0.0);
     var both = false;
@@ -1447,9 +1448,9 @@ fn gearCoverage(cov: *Coverage, sc: *const CSScenario, part_active: bool, positi
     cov.hit("position error beyond pi", position_error != null and @abs(position_error.?) > math.pi);
     cov.hit("position error beyond 2 pi", position_error != null and @abs(position_error.?) > 2.0 * math.pi);
     if (!Core.enable_asserts) {
-        const dynamic = @intFromEnum(MotionType.dynamic);
-        cov.hit("kinematic body (release only)", sc.body[0].motion_type == @intFromEnum(MotionType.kinematic) or sc.body[1].motion_type == @intFromEnum(MotionType.kinematic));
-        cov.hit("static body with motion properties (release only)", sc.body[0].motion_type == @intFromEnum(MotionType.static) or sc.body[1].motion_type == @intFromEnum(MotionType.static));
+        const dynamic = @backingInt(MotionType.dynamic);
+        cov.hit("kinematic body (release only)", sc.body[0].motion_type == @backingInt(MotionType.kinematic) or sc.body[1].motion_type == @backingInt(MotionType.kinematic));
+        cov.hit("static body with motion properties (release only)", sc.body[0].motion_type == @backingInt(MotionType.static) or sc.body[1].motion_type == @backingInt(MotionType.static));
         cov.hit("no dynamic body (release only)", sc.body[0].motion_type != dynamic and sc.body[1].motion_type != dynamic);
     }
 }
@@ -1460,7 +1461,7 @@ const RackAndPinionKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.hinge_axis = load3(d.f[0..3]);
         s.slider_axis = load3(d.f[3..6]);
         if (d.i[1] != 0)
@@ -1513,7 +1514,7 @@ const GearKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.hinge_axis1 = load3(d.f[0..3]);
         s.hinge_axis2 = load3(d.f[3..6]);
         if (d.i[1] != 0)
@@ -1566,7 +1567,7 @@ const PulleyKind = struct {
 
     pub fn makeSettings(allocator: Allocator, d: *const CSSettings) !*Settings {
         const s = try Settings.create(allocator);
-        s.space = @enumFromInt(@as(i32, @bitCast(d.i[0])));
+        s.space = @fromBackingInt(@intCast(@as(i32, @bitCast(d.i[0]))));
         s.body_point1 = loadR3(d.r[0..3]);
         s.fixed_point1 = loadR3(d.r[3..6]);
         s.body_point2 = loadR3(d.r[6..9]);
@@ -1598,8 +1599,8 @@ const PulleyKind = struct {
 
     pub fn coverage(cov: *Coverage, sc: *const CSScenario, c: *const Constraint) void {
         const d = &sc.settings;
-        cov.hit("local space", d.i[0] == @intFromEnum(ConstraintSpace.local_to_body_com));
-        cov.hit("world space", d.i[0] == @intFromEnum(ConstraintSpace.world_space));
+        cov.hit("local space", d.i[0] == @backingInt(ConstraintSpace.local_to_body_com));
+        cov.hit("world space", d.i[0] == @backingInt(ConstraintSpace.world_space));
         cov.hit("body 1 is fixed to world", sc.body[0].fixed_to_world != 0);
         DistanceKind.coverMotionTypes(cov, sc, false);
         cov.hit("ratio 1", d.f[0] == 1.0);
@@ -1731,7 +1732,7 @@ fn applyOp(comptime K: type, c: *K.Constraint, op: *const CSOp, d: *const CSSett
     const base: *AnyConstraint = &c.base.base;
     if (op.op >= first_kind_op)
         return K.applyOp(c, op, d, allocator);
-    switch (@as(GenericOp, @enumFromInt(op.op))) {
+    switch (@as(GenericOp, @fromBackingInt(@intCast(op.op)))) {
         .set_enabled => base.setEnabled(op.i[0] != 0),
         .notify_shape_changed => {
             const id = switch (op.i[0]) {
@@ -1787,8 +1788,8 @@ fn zoltRun(comptime K: type, world: *World, sc: *const CSScenario, out: *CSOutpu
     const base = &two_body.base;
 
     // Created
-    rec.i(@intFromEnum(base.getType()));
-    rec.i(@intFromEnum(base.getSubType()));
+    rec.i(@backingInt(base.getType()));
+    rec.i(@backingInt(base.getSubType()));
     if (@hasDecl(K, "recordSettingsGetters")) K.recordSettingsGetters(&rec, virtual.downcast(K.Settings, settings.get().?));
     recordStep(K, &rec, 0, 0, c);
     try recordSettings(K, &rec, c);
@@ -2047,7 +2048,7 @@ const Gen = struct {
     }
 
     fn motionType(self: *Gen) MotionType {
-        return @enumFromInt(self.index(3));
+        return @fromBackingInt(@intCast(self.index(3)));
     }
 
     fn motionTypes(self: *Gen, policy: MotionPolicy) [2]MotionType {
@@ -2076,7 +2077,7 @@ const Gen = struct {
         const rotation = Mat44.rotationQuat(self.quat());
         const diagonal = Vec3.init(self.float(0.05, 5), self.float(0.05, 5), self.float(0.05, 5));
         storeMat44(rotation.mul(Mat44.scaleVec3(diagonal)).mul(rotation.transposed()), &desc.inertia);
-        desc.motion_type = @intFromEnum(motion_type);
+        desc.motion_type = @backingInt(motion_type);
         desc.allowed_dofs = if (self.oneIn(2)) 0b111111 else @intCast(1 + self.index(63));
         desc.override_mass_properties = @intCast(self.index(3));
         desc.fixed_to_world = 0;
@@ -2086,7 +2087,7 @@ const Gen = struct {
 
     /// A point in the space of the settings: near the bodies in world space, near the center of mass in local space
     fn point(self: *Gen, sc: *const CSScenario, space_value: u32, out: []Real) void {
-        if (space_value == @intFromEnum(ConstraintSpace.world_space)) {
+        if (space_value == @backingInt(ConstraintSpace.world_space)) {
             const b = if (sc.body[0].fixed_to_world != 0) &sc.body[1] else &sc.body[0];
             for (0..3) |k| out[k] = b.position[k] + self.float(-2, 2);
         } else {
@@ -2095,7 +2096,7 @@ const Gen = struct {
     }
 
     fn space(self: *Gen) u32 {
-        return @intCast(@intFromEnum(if (self.oneIn(4)) ConstraintSpace.local_to_body_com else ConstraintSpace.world_space));
+        return @intCast(@backingInt(if (self.oneIn(4)) ConstraintSpace.local_to_body_com else ConstraintSpace.world_space));
     }
 
     /// A spring at `i` / `f[0..2]`: a mode, a frequency or stiffness (sometimes zero: no spring), a damping
@@ -2132,7 +2133,7 @@ const Gen = struct {
     /// A generic operation
     fn genericOp(self: *Gen, op: *CSOp) void {
         op.op = @intCast(self.index(5));
-        switch (@as(GenericOp, @enumFromInt(op.op))) {
+        switch (@as(GenericOp, @fromBackingInt(@intCast(op.op)))) {
             .set_enabled => op.i[0] = @intFromBool(!self.oneIn(3)),
             .notify_shape_changed => {
                 op.i[0] = @intCast(self.index(3));
@@ -2159,7 +2160,7 @@ const Gen = struct {
         if (pair[0] == .static and (policy == .all or policy == .any_dynamic or policy == .static_or_dynamic) and self.oneIn(3))
             sc.body[0].fixed_to_world = 1;
 
-        sc.settings = .{ .kind = @intFromEnum(kind) };
+        sc.settings = .{ .kind = @backingInt(kind) };
         sc.settings.enabled = @intFromBool(!self.oneIn(8));
         sc.settings.constraint_priority = if (self.oneIn(2)) 0 else self.rng.next();
         sc.settings.num_velocity_steps_override = if (self.oneIn(2)) 0 else @intCast(self.index(256));
@@ -2244,7 +2245,7 @@ fn genKind(g: *Gen, kind: Kind, sc: *CSScenario) void {
 fn genFixed(g: *Gen, sc: *CSScenario) void {
     const s = &sc.settings;
     s.i[0] = g.space();
-    s.i[1] = @intFromBool(s.i[0] == @intFromEnum(ConstraintSpace.world_space) and g.oneIn(2));
+    s.i[1] = @intFromBool(s.i[0] == @backingInt(ConstraintSpace.world_space) and g.oneIn(2));
     g.point(sc, s.i[0], s.r[0..3]);
     if (g.oneIn(3)) @memcpy(s.r[3..6], s.r[0..3]) else g.point(sc, s.i[0], s.r[3..6]);
     const frame1 = g.frame();
@@ -2311,7 +2312,7 @@ fn genHinge(g: *Gen, sc: *CSScenario) void {
             b.com_offset = @splat(0);
         }
         sc.body[1].position = if (sc.body[0].fixed_to_world != 0) @splat(0) else sc.body[0].position;
-        s.i[0] = @intFromEnum(ConstraintSpace.local_to_body_com);
+        s.i[0] = @backingInt(ConstraintSpace.local_to_body_com);
         s.r = @splat(0);
         for ([_]usize{ 0, 6 }) |k| {
             store3(Vec3.axisX(), s.f[k..][0..3]);
@@ -2352,9 +2353,9 @@ fn genHingeRotationDOFs(sc: *CSScenario) void {
     for (0..2) |k| {
         const body = &sc.body[k];
         const other = &sc.body[1 - k];
-        const dynamic = body.motion_type == @intFromEnum(MotionType.dynamic) and body.fixed_to_world == 0;
+        const dynamic = body.motion_type == @backingInt(MotionType.dynamic) and body.fixed_to_world == 0;
         const partial = (body.allowed_dofs & rotation) != 0 and (body.allowed_dofs & rotation) != rotation;
-        const other_rotates_freely = other.motion_type == @intFromEnum(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & rotation) == rotation;
+        const other_rotates_freely = other.motion_type == @backingInt(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & rotation) == rotation;
         if (dynamic and partial and !other_rotates_freely)
             body.allowed_dofs |= rotation;
     }
@@ -2421,7 +2422,7 @@ fn genSliderMotor(g: *Gen, i: *u32, f: []f32) void {
 fn genSlider(g: *Gen, sc: *CSScenario) void {
     const s = &sc.settings;
     s.i[0] = g.space();
-    const world = s.i[0] == @intFromEnum(ConstraintSpace.world_space);
+    const world = s.i[0] == @backingInt(ConstraintSpace.world_space);
     s.i[1] = @intFromBool(world and g.oneIn(2));
     s.i[2] = @intFromBool(world and g.oneIn(3));
     g.point(sc, s.i[0], s.r[0..3]);
@@ -2469,9 +2470,9 @@ fn genDistance(g: *Gen, sc: *CSScenario) void {
     g.point(sc, s.i[0], s.r[3..6]);
     if (g.oneIn(8)) {
         DistanceKind.coincidingCenters(sc);
-        s.i[0] = @intFromEnum(ConstraintSpace.local_to_body_com);
+        s.i[0] = @backingInt(ConstraintSpace.local_to_body_com);
         @memset(s.r[0..6], 0);
-    } else if (s.i[0] == @intFromEnum(ConstraintSpace.world_space) and g.oneIn(8)) {
+    } else if (s.i[0] == @backingInt(ConstraintSpace.world_space) and g.oneIn(8)) {
         @memcpy(s.r[3..6], s.r[0..3]); // The same world space point on both bodies (a cheap point constraint)
     }
     switch (g.index(6)) {
@@ -2513,7 +2514,7 @@ fn genDistance(g: *Gen, sc: *CSScenario) void {
 fn hasPartialRotationDOFs(sc: *const CSScenario) bool {
     for (sc.body) |b| {
         const rotation_dofs = (b.allowed_dofs >> 3) & 0b111;
-        if (b.fixed_to_world == 0 and b.motion_type == @intFromEnum(MotionType.dynamic) and rotation_dofs != 0 and rotation_dofs != 0b111)
+        if (b.fixed_to_world == 0 and b.motion_type == @backingInt(MotionType.dynamic) and rotation_dofs != 0 and rotation_dofs != 0b111)
             return true;
     }
     return false;
@@ -2617,9 +2618,9 @@ fn genSixDOFRotationDOFs(sc: *CSScenario) void {
     for (0..2) |k| {
         const body = &sc.body[k];
         const other = &sc.body[1 - k];
-        const dynamic = body.motion_type == @intFromEnum(MotionType.dynamic) and body.fixed_to_world == 0;
+        const dynamic = body.motion_type == @backingInt(MotionType.dynamic) and body.fixed_to_world == 0;
         const partial = (body.allowed_dofs & rotation) != 0 and (body.allowed_dofs & rotation) != rotation;
-        const other_rotates_freely = other.motion_type == @intFromEnum(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & rotation) == rotation;
+        const other_rotates_freely = other.motion_type == @backingInt(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & rotation) == rotation;
         if (dynamic and partial and !other_rotates_freely)
             body.allowed_dofs |= rotation;
     }
@@ -2681,7 +2682,7 @@ fn genSixDOF(g: *Gen, sc: *CSScenario) void {
     // parts deactivate themselves: the effective masses are zero)
     if (g.oneIn(10)) {
         for (&sc.body) |*body| {
-            if (body.motion_type == @intFromEnum(MotionType.dynamic)) body.motion_type = @intFromEnum(MotionType.kinematic);
+            if (body.motion_type == @backingInt(MotionType.dynamic)) body.motion_type = @backingInt(MotionType.kinematic);
         }
     }
     const s = &sc.settings;
@@ -2780,9 +2781,9 @@ fn genPathDOFs(sc: *CSScenario) void {
         for (0..2) |k| {
             const body = &sc.body[k];
             const other = &sc.body[1 - k];
-            const dynamic = body.motion_type == @intFromEnum(MotionType.dynamic) and body.fixed_to_world == 0;
+            const dynamic = body.motion_type == @backingInt(MotionType.dynamic) and body.fixed_to_world == 0;
             const partial = (body.allowed_dofs & group) != 0 and (body.allowed_dofs & group) != group;
-            const other_moves_freely = other.motion_type == @intFromEnum(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & group) == group;
+            const other_moves_freely = other.motion_type == @backingInt(MotionType.dynamic) and other.fixed_to_world == 0 and (other.allowed_dofs & group) == group;
             if (dynamic and partial and !other_moves_freely)
                 body.allowed_dofs |= group;
         }
@@ -2833,7 +2834,7 @@ fn genPath(g: *Gen, sc: *CSScenario) void {
         // constraint and the limit at the start apply no impulse (SolvePositionConstraint returns false), also far from
         // the origin in double precision
         sc.body[0].fixed_to_world = 1;
-        sc.body[1].motion_type = @intFromEnum(MotionType.dynamic);
+        sc.body[1].motion_type = @backingInt(MotionType.dynamic);
         storeQuat(Quat.identity(), &sc.body[1].rotation);
         sc.body[1].com_offset = @splat(0);
         @memset(s.f[16..19], 0); // The first point at the origin of the path
@@ -2895,9 +2896,9 @@ fn genGearBodies(g: *Gen, sc: *CSScenario, rotating: [2]bool) void {
     if (Core.enable_asserts or !g.oneIn(3)) return;
     for (&sc.body) |*body| {
         switch (g.index(3)) {
-            0 => body.motion_type = @intFromEnum(MotionType.kinematic),
+            0 => body.motion_type = @backingInt(MotionType.kinematic),
             1 => {
-                body.motion_type = @intFromEnum(MotionType.static);
+                body.motion_type = @backingInt(MotionType.static);
                 body.allow_dynamic_or_kinematic = 1;
             },
             else => {},
@@ -2987,7 +2988,7 @@ fn genGear(g: *Gen, sc: *CSScenario) void {
 fn genPulley(g: *Gen, sc: *CSScenario) void {
     const s = &sc.settings;
     const on_fixed_point = g.oneIn(6);
-    s.i[0] = if (on_fixed_point) @intFromEnum(ConstraintSpace.local_to_body_com) else g.space();
+    s.i[0] = if (on_fixed_point) @backingInt(ConstraintSpace.local_to_body_com) else g.space();
     g.point(sc, s.i[0], s.r[0..3]);
     for (0..3) |k| s.r[3 + k] = sc.body[1].position[k] + g.float(-1, 1) + @as(Real, if (k == 1) 5.0 else 0.0);
     g.point(sc, s.i[0], s.r[6..9]);
@@ -3039,12 +3040,12 @@ fn genPulley(g: *Gen, sc: *CSScenario) void {
 
 /// The kinds whose slot is filled (the Zolt class is ported), in EConstraintSubType order
 pub const ported_kinds: []const Kind = blk: {
-    const fields = @typeInfo(Kind).@"enum".fields;
+    const fields = Reflection.enumFields(Kind);
     var kinds: [fields.len]Kind = undefined;
     var n: usize = 0;
     for (fields) |field| {
-        if (!isStubSlot(Slot(@enumFromInt(field.value)))) {
-            kinds[n] = @enumFromInt(field.value);
+        if (!isStubSlot(Slot(@fromBackingInt(@intCast(field.value))))) {
+            kinds[n] = @fromBackingInt(@intCast(field.value));
             n += 1;
         }
     }
@@ -3175,7 +3176,7 @@ pub const DrawWorld = struct {
         if (frame > sc.num_frames) return;
         self.frames[index] = frame + 1;
         const base = self.constraints[index];
-        switch (@as(Kind, @enumFromInt(sc.settings.kind))) {
+        switch (@as(Kind, @fromBackingInt(@intCast(sc.settings.kind)))) {
             inline else => |kind| {
                 const K = Slot(kind);
                 if (comptime isStubSlot(K)) unreachable;
@@ -3225,18 +3226,18 @@ pub const DrawWorld = struct {
 /// The motor settings of the generator are valid (MotorSettings::IsValid), as the motor state setters assert.
 fn forcedDrawScenarios(seed: u32) [13]CSScenario {
     const Axis = zolt.SixDOFConstraintSettings.Axis;
-    const off: u32 = @intFromEnum(zolt.MotorState.off);
-    const position: u32 = @intFromEnum(zolt.MotorState.position);
-    const velocity: u32 = @intFromEnum(zolt.MotorState.velocity);
-    const position_and_velocity: u32 = @intFromEnum(zolt.MotorState.position_and_velocity);
+    const off: u32 = @backingInt(zolt.MotorState.off);
+    const position: u32 = @backingInt(zolt.MotorState.position);
+    const velocity: u32 = @backingInt(zolt.MotorState.velocity);
+    const position_and_velocity: u32 = @backingInt(zolt.MotorState.position_and_velocity);
     var result: [13]CSScenario = undefined;
 
     const six_dof = &result[0];
     six_dof.* = firstScenario(.six_dof, seed, 6, isPyramid);
     addFrame0Op(six_dof, kindOpF(17, &.{ -0.5, -0.3, -0.7, 0.6, 0.4, 0.9 })); // SetRotationLimits
-    addFrame0Op(six_dof, kindOpI(20, &.{ @intFromEnum(Axis.rotation_x), position })); // SetMotorState
-    addFrame0Op(six_dof, kindOpI(20, &.{ @intFromEnum(Axis.rotation_y), position }));
-    addFrame0Op(six_dof, kindOpI(20, &.{ @intFromEnum(Axis.rotation_z), velocity }));
+    addFrame0Op(six_dof, kindOpI(20, &.{ @backingInt(Axis.rotation_x), position })); // SetMotorState
+    addFrame0Op(six_dof, kindOpI(20, &.{ @backingInt(Axis.rotation_y), position }));
+    addFrame0Op(six_dof, kindOpI(20, &.{ @backingInt(Axis.rotation_z), velocity }));
     addFrame0Op(six_dof, kindOpF(22, &.{ 0.5, -1.0, 2.0 })); // SetTargetAngularVelocityCS
     addLastFrameOp(six_dof, kindOpF(17, &.{ 0, 0, 0, 0, 0, 0 })); // SetRotationLimits: fixed
 
@@ -3355,7 +3356,7 @@ fn runKind(comptime kind: Kind) !void {
     var resave_checker: Checker = .{ .name = name ++ " (settings restored from the other side's bytes)" };
     var error_checker: Checker = .{ .name = name ++ " (truncated settings streams)" };
     var cov: Coverage = .{};
-    var g: Gen = .{ .rng = .{ .state = 0xC0457000 +% @intFromEnum(kind) } };
+    var g: Gen = .{ .rng = .{ .state = 0xC0457000 +% @backingInt(kind) } };
     var num_errors: u32 = 0;
 
     for (0..scenario_iterations) |iteration| {
@@ -3468,8 +3469,8 @@ test "Constraint parity: the C++ side of every kind" {
     const out_b = try allocator.create(CSOutput);
     defer allocator.destroy(out_b);
 
-    inline for (@typeInfo(Kind).@"enum".fields) |field| {
-        const kind: Kind = @enumFromInt(field.value);
+    inline for (Reflection.enumFields(Kind)) |field| {
+        const kind: Kind = @fromBackingInt(@intCast(field.value));
         var checker: Checker = .{ .name = "C++ side of " ++ field.name };
         var g: Gen = .{ .rng = .{ .state = 0x5EED0000 +% field.value } };
         var num_velocity_impulses: u32 = 0;
@@ -3512,8 +3513,8 @@ test "Constraint parity: the C++ side of every kind" {
 }
 
 test "Constraint parity: the slots of the ported classes are filled" {
-    inline for (@typeInfo(Kind).@"enum".fields) |field| {
-        const K = Slot(@enumFromInt(field.value));
+    inline for (Reflection.enumFields(Kind)) |field| {
+        const K = Slot(@fromBackingInt(@intCast(field.value)));
         const class_is_stub = @hasDecl(K.Settings, "is_stub");
         if (class_is_stub != isStubSlot(K)) {
             std.debug.print("ConstraintsParity.zig: the slot of {s} is {s} but its class is {s}: fill the slot (see the file comment)\n", .{ field.name, if (isStubSlot(K)) "a stub" else "filled", if (class_is_stub) "a stub" else "ported" });
@@ -3555,7 +3556,7 @@ test "Constraint parity: the C++ side calls the settings helpers" {
 
         const sc = g.scenario(.six_dof);
         jolt.jolt_cs_run(world, &sc, out);
-        try std.testing.expectEqual(@intFromEnum(Kind.six_dof), out.i[1]);
+        try std.testing.expectEqual(@backingInt(Kind.six_dof), out.i[1]);
         for (0..6) |a| {
             const helper = sc.settings.i[11 + a];
             const min = switch (helper) {
@@ -3586,8 +3587,8 @@ test "Constraint parity: descriptions for the other parity files" {
     var num_ported: u32 = 0;
     for (std.enums.values(Kind)) |kind| {
         for (0..20) |seed| {
-            const d = randomDescription(@intCast(0xDE5C0000 + 64 * @intFromEnum(kind) + seed), kind);
-            try std.testing.expectEqual(@intFromEnum(kind), d.kind);
+            const d = randomDescription(@intCast(0xDE5C0000 + 64 * @backingInt(kind) + seed), kind);
+            try std.testing.expectEqual(@backingInt(kind), d.kind);
             var settings = makeDescriptionSettings(allocator, &d) catch |err| {
                 try std.testing.expectEqual(error.KindNotPorted, err);
                 try std.testing.expect(std.mem.indexOfScalar(Kind, ported_kinds, kind) == null);

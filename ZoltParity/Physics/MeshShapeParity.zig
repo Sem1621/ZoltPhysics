@@ -508,7 +508,7 @@ fn zoltCreate(allocator: Allocator, materials: *const Materials, in: *const Mesh
     settings.max_triangles_per_leaf = in.max_triangles_per_leaf;
     settings.active_edge_cos_threshold_angle = in.active_edge_cos_threshold_angle;
     settings.per_triangle_user_data = in.per_triangle_user_data != 0;
-    settings.build_quality = @enumFromInt(in.build_quality);
+    settings.build_quality = @fromBackingInt(@intCast(in.build_quality));
     settings.base.user_data = in.user_data;
 
     // The settings after the constructor
@@ -540,8 +540,8 @@ fn zoltCreate(allocator: Allocator, materials: *const Materials, in: *const Mesh
 
     // The properties that don't depend on an input
     s.u(marker_properties);
-    s.u(@intFromEnum(shape.getType()));
-    s.u(@intFromEnum(shape.getSubType()));
+    s.u(@backingInt(shape.getType()));
+    s.u(@backingInt(shape.getSubType()));
     s.b(shape.mustBeStatic());
     s.box(shape.getLocalBounds());
     s.v3(shape.getCenterOfMass());

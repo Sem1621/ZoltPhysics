@@ -676,7 +676,7 @@ pub const LargeIslandSplitter = struct {
                 std.debug.assert(constraint_buffer_cur[s] == split.constraint_buffer_end);
             }
 
-            if (builtin.mode == .Debug) {
+            if (builtin.mode == .debug) {
                 // Validate that the splits are indeed not touching the same body
                 // (Zolt: Jolt fills an Array<bool> of mNumActiveBodies entries per split. The split masks of the bodies
                 // in this island are not needed anymore, so bit s of a mask marks the body as used by split s: the same

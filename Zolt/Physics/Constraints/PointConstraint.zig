@@ -359,7 +359,7 @@ test "PointConstraintSettings: defaults, binary state, restoreFromBinaryState th
         var result = try testRestoreSettings(allocator, odd);
         defer result.deinit();
         const restored = virtual.downcast(PointConstraintSettings, virtual.downcast(TwoBodyConstraintSettings, result.getPtr().?));
-        try testing.expectEqual(@as(i32, 7), @intFromEnum(restored.space));
+        try testing.expectEqual(@as(i32, 7), @backingInt(restored.space));
         const resaved = try testSaveSettings(allocator, restored.asSettingsConst());
         defer allocator.free(resaved);
         try testing.expectEqualSlices(u8, odd, resaved);

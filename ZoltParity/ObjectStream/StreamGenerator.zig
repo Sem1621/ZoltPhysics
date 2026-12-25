@@ -777,7 +777,7 @@ const StreamWriter = struct {
     }
 
     fn writeDataType(self: *StreamWriter, data_type: OSDataType) !void {
-        if (self.format == .binary) return self.writer.writeInt(u32, @intFromEnum(data_type), .little);
+        if (self.format == .binary) return self.writer.writeInt(u32, @backingInt(data_type), .little);
         try self.separator();
         const word = schema_mod.wordOfDataType(data_type);
         // Data type words are case insensitive
@@ -931,7 +931,7 @@ const StreamWriter = struct {
     }
 
     fn writeFloat(self: *StreamWriter, comptime T: type, value: T) !void {
-        if (self.format == .binary) return self.writer.writeInt(std.meta.Int(.unsigned, @bitSizeOf(T)), @bitCast(value), .little);
+        if (self.format == .binary) return self.writer.writeInt(@Int(.unsigned, @bitSizeOf(T)), @bitCast(value), .little);
         try self.separator();
         // The shortest form that reads back exactly, in scientific or decimal notation
         if (self.random.boolean() and @abs(value) < 1.0e6 and (value == 0 or @abs(value) > 1.0e-6)) {

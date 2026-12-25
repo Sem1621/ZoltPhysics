@@ -140,7 +140,7 @@ const Body = extern struct {
     angular_velocity: [3]f32 = .{ 0, 0, 0 },
     params: [12]f32 = @splat(0),
     shape: ShapeKind,
-    motion_type: u32 = @intFromEnum(zolt.MotionType.static),
+    motion_type: u32 = @backingInt(zolt.MotionType.static),
     is_sensor: u32 = 0,
     object_layer: u32 = Layers.non_moving,
     /// The hull points: the index of the first one in the point pool (3 floats per point)
@@ -631,13 +631,13 @@ fn zoltRun(allocator: Allocator, scene: *const Scene, t: *Transcript, coverage: 
         bi.destroyBody(id);
     };
     for (scene.bodies.items) |*d| {
-        var s: BodyCreationSettings = .initWithSettings(try makeShapeSettings(allocator, d, scene.points.items), loadR3(&d.position), loadQuat(&d.rotation), @enumFromInt(d.motion_type), @intCast(d.object_layer));
+        var s: BodyCreationSettings = .initWithSettings(try makeShapeSettings(allocator, d, scene.points.items), loadR3(&d.position), loadQuat(&d.rotation), @fromBackingInt(@intCast(d.motion_type)), @intCast(d.object_layer));
         defer s.deinit();
         s.linear_velocity = load3(&d.linear_velocity);
         s.angular_velocity = load3(&d.angular_velocity);
         s.is_sensor = d.is_sensor != 0;
         const body = (try bi.createBody(&s)) orelse return error.NoBody;
-        try bi.addBody(body.getID(), if (d.motion_type == @intFromEnum(zolt.MotionType.static)) .dont_activate else .activate);
+        try bi.addBody(body.getID(), if (d.motion_type == @backingInt(zolt.MotionType.static)) .dont_activate else .activate);
         try bodies.append(allocator, body.getID());
     }
     if (scene.world.optimize_broad_phase != 0)
@@ -712,7 +712,7 @@ fn drawSettings(o: *const Op) Hair.DrawSettings {
         .draw_skin_points = bits & DrawBits.skin_points != 0,
         .draw_render_strands = bits & DrawBits.render_strands != 0,
         .draw_initial_gravity = bits & DrawBits.initial_gravity != 0,
-        .render_strand_color = @enumFromInt((bits >> DrawBits.color_shift) & 7),
+        .render_strand_color = @fromBackingInt(@intCast((bits >> DrawBits.color_shift) & 7)),
     };
 }
 
@@ -869,7 +869,7 @@ const Coverage = struct {
                 self.other_calls += 1;
                 break;
             };
-            if (log[offset] == @intFromEnum(pr.LogOp.draw_line)) num_lines += 1 else self.other_calls += 1;
+            if (log[offset] == @backingInt(pr.LogOp.draw_line)) num_lines += 1 else self.other_calls += 1;
             offset += size;
         }
         const flags = bits & DrawBits.all_flags;
@@ -1082,7 +1082,7 @@ fn addBodies(allocator: Allocator, scene: *Scene, rng: *fw.Rng, center: Vec3) !u
         .angular_velocity = .{ 0.5, 1.0, -0.4 },
         .params = .{ 0.06, 0.02, -0.03, rot.getX(), rot.getY(), rot.getZ(), rot.getW(), 1.5, 0.5, 1.2, 0.03, 0 },
         .shape = .static_compound,
-        .motion_type = @intFromEnum(zolt.MotionType.kinematic),
+        .motion_type = @backingInt(zolt.MotionType.kinematic),
         .object_layer = Layers.moving,
     });
     _ = try scene.addHullBody(allocator, rng, Vec3.init(0.05, 0.05, 0.05), .{
@@ -1091,7 +1091,7 @@ fn addBodies(allocator: Allocator, scene: *Scene, rng: *fw.Rng, center: Vec3) !u
         .angular_velocity = .{ 0.0, 2.0, 0.0 },
         .params = .{ 0.05, 0.0, 0.04, 0.7, 1.3, 0.9, 0, 0, 0, 0, 0, 0 },
         .shape = .mutable_compound,
-        .motion_type = @intFromEnum(zolt.MotionType.kinematic),
+        .motion_type = @backingInt(zolt.MotionType.kinematic),
         .object_layer = Layers.moving,
     });
 
@@ -1103,7 +1103,7 @@ fn addBodies(allocator: Allocator, scene: *Scene, rng: *fw.Rng, center: Vec3) !u
         .angular_velocity = .{ 0.3, 0.0, 0.0 },
         .params = .{ -0.8, -1.1, -0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
         .shape = .scaled_hull,
-        .motion_type = @intFromEnum(zolt.MotionType.kinematic),
+        .motion_type = @backingInt(zolt.MotionType.kinematic),
         .object_layer = Layers.moving,
     });
     _ = try scene.addHullBody(allocator, rng, Vec3.init(0.05, 0.03, 0.05), .{ .position = at(c, 0.2, -0.05, -0.15), .params = .{ 0.02, -0.03, 0.01, rot.getX(), rot.getY(), rot.getZ(), rot.getW(), 0, 0, 0, 0, 0 }, .shape = .rotated_translated_hull });
@@ -1113,17 +1113,17 @@ fn addBodies(allocator: Allocator, scene: *Scene, rng: *fw.Rng, center: Vec3) !u
         .angular_velocity = .{ 1.0, 0.0, 0.5 },
         .params = .{ 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
         .shape = .hull,
-        .motion_type = @intFromEnum(zolt.MotionType.dynamic),
+        .motion_type = @backingInt(zolt.MotionType.dynamic),
         .object_layer = Layers.moving,
     });
 
     // Bodies that Hair ignores: a box, a sphere and a capsule (not hulls), a sensor hull, a hull in a layer that does not
     // collide with the hair and a hull outside the bounds
     _ = try scene.addBody(allocator, .{ .position = at(c, 0.1, -0.1, 0.1), .params = .{ 0.06, 0.07, 0.08, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .shape = .box });
-    _ = try scene.addBody(allocator, .{ .position = at(c, -0.1, -0.2, 0.0), .params = .{ 0.05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .shape = .sphere, .motion_type = @intFromEnum(zolt.MotionType.kinematic), .object_layer = Layers.moving });
+    _ = try scene.addBody(allocator, .{ .position = at(c, -0.1, -0.2, 0.0), .params = .{ 0.05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .shape = .sphere, .motion_type = @backingInt(zolt.MotionType.kinematic), .object_layer = Layers.moving });
     _ = try scene.addBody(allocator, .{ .position = at(c, 0.0, -0.05, -0.1), .params = .{ 0.05, 0.03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .shape = .capsule });
-    _ = try scene.addHullBody(allocator, rng, Vec3.init(0.1, 0.1, 0.1), .{ .position = at(c, 0.0, -0.2, 0.0), .shape = .hull, .is_sensor = 1, .motion_type = @intFromEnum(zolt.MotionType.kinematic), .object_layer = Layers.moving });
-    _ = try scene.addHullBody(allocator, rng, Vec3.init(0.1, 0.1, 0.1), .{ .position = at(c, 0.0, -0.15, 0.0), .shape = .hull, .motion_type = @intFromEnum(zolt.MotionType.kinematic), .object_layer = Layers.moving2 });
+    _ = try scene.addHullBody(allocator, rng, Vec3.init(0.1, 0.1, 0.1), .{ .position = at(c, 0.0, -0.2, 0.0), .shape = .hull, .is_sensor = 1, .motion_type = @backingInt(zolt.MotionType.kinematic), .object_layer = Layers.moving });
+    _ = try scene.addHullBody(allocator, rng, Vec3.init(0.1, 0.1, 0.1), .{ .position = at(c, 0.0, -0.15, 0.0), .shape = .hull, .motion_type = @backingInt(zolt.MotionType.kinematic), .object_layer = Layers.moving2 });
     _ = try scene.addHullBody(allocator, rng, Vec3.init(0.1, 0.1, 0.1), .{ .position = at(c, 5.0, 0.0, 0.0), .shape = .hull });
     return compound;
 }

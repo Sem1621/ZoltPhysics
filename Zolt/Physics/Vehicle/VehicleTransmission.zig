@@ -329,7 +329,7 @@ test "VehicleTransmissionSettings defaults and binary state" {
     var reader2: std.Io.Reader = .fixed(modified);
     var in_wrapper2: StreamWrapper.StreamInWrapper = .init(&reader2);
     try restored.restoreBinaryState(allocator, in_wrapper2.streamIn());
-    try testing.expectEqual(@as(u8, 7), @intFromEnum(restored.mode));
+    try testing.expectEqual(@as(u8, 7), @backingInt(restored.mode));
 }
 
 test "VehicleTransmission automatic gear switching" {

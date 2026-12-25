@@ -39,11 +39,11 @@ pub const MotorState = enum(i32) {
 
 // Ability to check if position/velocity is enabled for a motor state
 pub fn isVelocityMotor(motor_state: MotorState) bool {
-    return (@intFromEnum(motor_state) & @intFromEnum(MotorState.velocity)) != 0;
+    return (@backingInt(motor_state) & @backingInt(MotorState.velocity)) != 0;
 }
 
 pub fn isPositionMotor(motor_state: MotorState) bool {
-    return (@intFromEnum(motor_state) & @intFromEnum(MotorState.position)) != 0;
+    return (@backingInt(motor_state) & @backingInt(MotorState.position)) != 0;
 }
 
 comptime {
@@ -167,19 +167,19 @@ pub const MotorSettings = struct {
 
 test "MotorState values and helpers" {
     const testing = std.testing;
-    try testing.expectEqual(@as(i32, 0), @intFromEnum(MotorState.off));
-    try testing.expectEqual(@as(i32, 1), @intFromEnum(MotorState.velocity));
-    try testing.expectEqual(@as(i32, 2), @intFromEnum(MotorState.position));
-    try testing.expectEqual(@as(i32, 3), @intFromEnum(MotorState.position_and_velocity));
+    try testing.expectEqual(@as(i32, 0), @backingInt(MotorState.off));
+    try testing.expectEqual(@as(i32, 1), @backingInt(MotorState.velocity));
+    try testing.expectEqual(@as(i32, 2), @backingInt(MotorState.position));
+    try testing.expectEqual(@as(i32, 3), @backingInt(MotorState.position_and_velocity));
     try testing.expectEqual(@as(usize, 4), @sizeOf(MotorState));
     var state: MotorState = .position_and_velocity;
     _ = &state;
     try testing.expect(isVelocityMotor(state) and isPositionMotor(state));
 
     // Values outside the named states (a restored int) test the bits like Jolt
-    try testing.expect(isVelocityMotor(@enumFromInt(5)) and !isPositionMotor(@enumFromInt(5)));
-    try testing.expect(!isVelocityMotor(@enumFromInt(4)) and !isPositionMotor(@enumFromInt(4)));
-    try testing.expect(isVelocityMotor(@enumFromInt(-1)) and isPositionMotor(@enumFromInt(-1)));
+    try testing.expect(isVelocityMotor(@fromBackingInt(@intCast(5))) and !isPositionMotor(@fromBackingInt(@intCast(5))));
+    try testing.expect(!isVelocityMotor(@fromBackingInt(@intCast(4))) and !isPositionMotor(@fromBackingInt(@intCast(4))));
+    try testing.expect(isVelocityMotor(@fromBackingInt(@intCast(-1))) and isPositionMotor(@fromBackingInt(@intCast(-1))));
 }
 
 test "MotorSettings constructors, limits and validity" {

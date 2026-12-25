@@ -43,7 +43,7 @@ pub const Rng = struct {
 /// Bitwise equality, all NaNs are considered equal (NaN payloads are not part of the determinism contract)
 pub fn sameBits(a: anytype, b: @TypeOf(a)) bool {
     if (std.math.isNan(a) and std.math.isNan(b)) return true;
-    const Bits = std.meta.Int(.unsigned, @bitSizeOf(@TypeOf(a)));
+    const Bits = @Int(.unsigned, @bitSizeOf(@TypeOf(a)));
     return @as(Bits, @bitCast(a)) == @as(Bits, @bitCast(b));
 }
 
@@ -58,8 +58,8 @@ pub fn sameValue(a: anytype, b: @TypeOf(a)) bool {
             return true;
         },
         .@"struct" => |s| {
-            inline for (s.fields) |field|
-                if (!sameValue(@field(a, field.name), @field(b, field.name))) return false;
+            inline for (s.field_names) |name|
+                if (!sameValue(@field(a, name), @field(b, name))) return false;
             return true;
         },
         else => @compileError("unsupported result type " ++ @typeName(@TypeOf(a))),

@@ -1,4 +1,4 @@
-# Zolt Porting Guide (C++ Jolt → Zig 0.16)
+# Zolt Porting Guide (C++ Jolt → Zig 0.17)
 
 This is the rulebook for porting Jolt Physics to Zig. Follow it for every file so that the port
 stays consistent, reviewable and **bit exact** with the C++ library. When a situation is not
@@ -15,7 +15,7 @@ Contents:
 8. [Floating point determinism](#8-floating-point-determinism)
 9. [Threading](#9-threading)
 10. [Tests](#10-tests)
-11. [Zig 0.16 notes and pitfalls](#11-zig-016-notes-and-pitfalls)
+11. [Zig 0.17 notes and pitfalls](#11-zig-017-notes-and-pitfalls)
 12. [Rename table](#12-rename-table)
 
 ---
@@ -852,8 +852,30 @@ Zig 0.16 moved blocking synchronization into the `std.Io` interface (`std.Thread
 - `Zolt/zolt.zig` references every public declaration of every registered file, so all
   non-generic functions are type checked even without a test. Generic functions need a test.
 
-## 11. Zig 0.16 notes and pitfalls
+## 11. Zig 0.17 notes and pitfalls
 
+- An `extern` struct or union cannot hold a vector, at any depth, and a plain struct cannot sit in one.
+  `Vec3`, `Vec4`, `DVec3`, `UVec4`, `BVec16` and every type that holds one are plain structs. Zig
+  orders the fields of a plain struct by alignment (stably), so where the C++ field order matters, give
+  the fields alignments that never increase in declaration order and assert the offsets (`DMat44`,
+  `SoftBodyVertex`, the layouts of `CharacterBoundsCache.zig`). The streams write a plain struct only
+  if its layout is in declaration order without padding (`StreamOut.checkDeclarationOrder`).
+- A plain union has a hidden tag in builds with runtime safety. For type punning use an explicit
+  overlay (`SoftBodyMotionProperties.RodStorage`, the free list of `EPAConvexHullBuilder`).
+- `@bitCast` of an `extern` struct is refused: use `std.mem.toBytes` / `asBytes` or a `@ptrCast`.
+- `@hasDecl` sees only `pub` declarations, also from the same file. A private declaration that such a
+  check looks for is skipped without an error: make it `pub`.
+- The C calling convention of x86_64 Windows passes a vector by pointer. Give an LLVM intrinsic
+  declaration the System V convention there (`UVec4` `pshufb`).
+- `std.builtin.Type` lists field names, types and values in separate arrays; `Core/Reflection.zig`
+  returns them as one array for the loops that need both.
+- A function that takes or returns a `@Vector(N, bool)` must be `inline fn`. Otherwise Zig 0.17.1 passes the
+  vector through memory as packed bits (`store <4 x i1>`, `load i8`), which LLVM cannot forward, and every later
+  select, swizzle or splat of the mask goes through scalar registers. With `UVec4.toBools` / `fromBools` as
+  plain functions, the scenes of `perf-budget` took up to 22% more instructions.
+- The `**` operator is gone: use `@splat`.
+- `std.ArrayList` has a safety lock in builds with runtime safety (8 bytes), so size pins differ between
+  safe and release builds.
 - Vectors can only be indexed with comptime-known indices. For runtime indices copy to an array:
   `const a: [4]f32 = v.value; return a[i];`.
 - `@Type` is gone; use `@Int(.unsigned, bits)`, `@Struct(...)`, etc.
@@ -863,8 +885,9 @@ Zig 0.16 moved blocking synchronization into the `std.Io` interface (`std.Thread
 - `std.io` is now `std.Io` (`std.Io.Writer`, `std.Io.Reader`); format methods are printed with `{f}`.
 - `main` receives `std.process.Init` (`init.gpa`, `init.io`, `init.arena`).
 - `usingnamespace` and `async` are gone. `std.BoundedArray` is gone.
-- Zig 0.16's self-hosted x86_64 backend (Zig's default for Debug builds) miscompiles some `@Vector`
-  code, e.g. `@bitCast(@Vector(4, bool))` to `u4` returns garbage. `build.zig` therefore defaults to
+- Zig's self-hosted x86_64 backend (Zig's default for Debug builds) miscompiled some `@Vector`
+  code with Zig 0.16, e.g. `@bitCast(@Vector(4, bool))` to `u4` returned garbage. A small
+  reproduction passes with 0.17.1; the workaround stays. `build.zig` therefore defaults to
   LLVM (`-Duse_llvm=false` opts out for faster Debug compiles). Bitcast bool vectors to integers
   only when `builtin.zig_backend == .stage2_llvm` and the CPU is little endian, and build the mask
   with shifts otherwise. Copy the gate `UVec4.use_bool_bit_cast` (see `UVec4.getTrues`).

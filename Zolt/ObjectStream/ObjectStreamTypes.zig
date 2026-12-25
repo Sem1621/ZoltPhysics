@@ -61,6 +61,6 @@ pub fn PrimitiveType(comptime data_type: OSDataType) type {
 
 comptime {
     for (primitives, 0..) |p, i| {
-        if (@intFromEnum(p.data_type) != @intFromEnum(OSDataType.t_uint8) + i) @compileError("ObjectStreamTypes: order of " ++ p.name);
+        if (@backingInt(p.data_type) != @backingInt(OSDataType.t_uint8) + i) @compileError("ObjectStreamTypes: order of " ++ p.name);
     }
 }

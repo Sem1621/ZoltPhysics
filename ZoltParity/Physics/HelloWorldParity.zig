@@ -214,7 +214,7 @@ const MyContactListener = struct {
 
     pub fn onContactValidate(self: *MyContactListener, body1: *const Body, body2: *const Body, base_offset: RVec3, collision_result: *const CollideShapeResult) ValidateResult {
         _ = base_offset;
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.contact_validate) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.contact_validate) };
         r.ids = .{ body1.getID().getIndexAndSequenceNumber(), body2.getID().getIndexAndSequenceNumber(), collision_result.sub_shape_id1.getValue(), collision_result.sub_shape_id2.getValue() };
         r.data[0] = floatBits(collision_result.penetration_depth);
         r.data[1] = floatBits(collision_result.penetration_axis.getX());
@@ -235,13 +235,13 @@ const MyContactListener = struct {
     }
 
     pub fn onContactRemoved(self: *MyContactListener, sub_shape_pair: *const SubShapeIDPair) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(RecordKind.contact_removed) };
+        var r: SimRecord = .{ .kind = @backingInt(RecordKind.contact_removed) };
         r.ids = .{ sub_shape_pair.body1_id.getIndexAndSequenceNumber(), sub_shape_pair.sub_shape_id1.getValue(), sub_shape_pair.body2_id.getIndexAndSequenceNumber(), sub_shape_pair.sub_shape_id2.getValue() };
         self.recorder.add(r);
     }
 
     fn record(self: *MyContactListener, kind: RecordKind, body1: *const Body, body2: *const Body, manifold: *const ContactManifold, settings: *const ContactSettings) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(kind) };
+        var r: SimRecord = .{ .kind = @backingInt(kind) };
         r.ids = .{ body1.getID().getIndexAndSequenceNumber(), body2.getID().getIndexAndSequenceNumber(), manifold.sub_shape_id1.getValue(), manifold.sub_shape_id2.getValue() };
         r.data = .{
             floatBits(manifold.world_space_normal.getX()),
@@ -269,7 +269,7 @@ const MyBodyActivationListener = struct {
     }
 
     fn record(self: *MyBodyActivationListener, kind: RecordKind, body_id: BodyID, body_user_data: u64) void {
-        var r: SimRecord = .{ .kind = @intFromEnum(kind) };
+        var r: SimRecord = .{ .kind = @backingInt(kind) };
         r.ids[0] = body_id.getIndexAndSequenceNumber();
         r.data[0] = @truncate(body_user_data);
         r.data[1] = @truncate(body_user_data >> 32);
@@ -644,8 +644,8 @@ test "HelloWorld parity: the sphere, the state and the callbacks after every ste
     // it bounces) and falls asleep after `hello_world_steps` steps
     const result = first.?;
     try std.testing.expectEqual(@as(u32, hello_world_steps), result.steps);
-    try std.testing.expectEqual(@as(u32, 1), result.num_records[@intFromEnum(RecordKind.body_activated)]);
-    try std.testing.expectEqual(@as(u32, 1), result.num_records[@intFromEnum(RecordKind.body_deactivated)]);
-    try std.testing.expect(result.num_records[@intFromEnum(RecordKind.contact_added)] >= 1);
-    try std.testing.expect(result.num_records[@intFromEnum(RecordKind.contact_persisted)] >= 1);
+    try std.testing.expectEqual(@as(u32, 1), result.num_records[@backingInt(RecordKind.body_activated)]);
+    try std.testing.expectEqual(@as(u32, 1), result.num_records[@backingInt(RecordKind.body_deactivated)]);
+    try std.testing.expect(result.num_records[@backingInt(RecordKind.contact_added)] >= 1);
+    try std.testing.expect(result.num_records[@backingInt(RecordKind.contact_persisted)] >= 1);
 }

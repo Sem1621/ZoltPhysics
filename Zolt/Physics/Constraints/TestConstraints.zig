@@ -241,7 +241,7 @@ test "ConstraintSettings: binary state, restoreFromBinaryState and the copy cons
         try std.testing.expectEqualStrings("Failed to read type hash", result.getError());
     }
     {
-        const unknown = [_]u8{ 0x78, 0x56, 0x34, 0x12 } ++ [_]u8{0} ** 21;
+        const unknown = [_]u8{ 0x78, 0x56, 0x34, 0x12 } ++ @as([21]u8, @splat(0));
         var result = try restoreFromBuffer(allocator, &unknown);
         defer result.deinit();
         try std.testing.expectEqualStrings("Failed to create instance of type", result.getError());

@@ -1044,7 +1044,7 @@ fn finishAll(checkers: []const *const StreamChecker) !void {
 const Coverage = struct {
     cases: usize = 0,
     convert_ok: usize = 0,
-    convert_errors: [8]usize = .{0} ** 8,
+    convert_errors: [8]usize = @splat(0),
     failed_splits: usize = 0,
     ray_hits: usize = 0,
     rays: usize = 0,
@@ -1157,7 +1157,7 @@ test "AABBTree / TriangleSplitter" {
                     for (message, 0..) |c, i| text[i] = @intCast(c);
                     const msg = text[0..message.len];
                     const err: ConvertError = if (std.mem.indexOf(u8, msg, "Too many triangles") != null) .too_many_triangles else if (std.mem.indexOf(u8, msg, "Material index") != null) .material_index else if (std.mem.indexOf(u8, msg, "Offset doesn't fit") != null) .vertex_offset else .other;
-                    coverage.convert_errors[@intFromEnum(err)] += 1;
+                    coverage.convert_errors[@backingInt(err)] += 1;
                 }
             }
 

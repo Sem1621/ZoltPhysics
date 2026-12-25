@@ -73,7 +73,7 @@ const VehicleTracks = VehicleTrackFile.VehicleTracks;
 const VehicleTrackSettings = VehicleTrackFile.VehicleTrackSettings;
 
 /// The number of tracks (ETrackSide::Num)
-const num_tracks = @intFromEnum(TrackSide.num);
+const num_tracks = @backingInt(TrackSide.num);
 
 /// WheelSettings object specifically for TrackedVehicleController
 pub const WheelSettingsTV = struct {
@@ -553,8 +553,8 @@ pub const TrackedVehicleController = struct {
     /// Synchronize angular velocities of left and right tracks according to their ratios (protected in Jolt)
     pub fn syncLeftRightTracks(self: *TrackedVehicleController) void {
         // Apply left to right ratio according to track inertias
-        const tl = &self.tracks[@intFromEnum(TrackSide.left)];
-        const tr = &self.tracks[@intFromEnum(TrackSide.right)];
+        const tl = &self.tracks[@backingInt(TrackSide.left)];
+        const tr = &self.tracks[@backingInt(TrackSide.right)];
 
         if (self.left_ratio * self.right_ratio > 0.0) {
             // Solve: (tl.mAngularVelocity + dl) / (tr.mAngularVelocity + dr) = mLeftRatio / mRightRatio and dl * tr.mInertia = -dr * tl.mInertia, where dl/dr are the delta angular velocities for left and right tracks

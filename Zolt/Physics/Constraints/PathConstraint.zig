@@ -254,7 +254,7 @@ const MotorSettingsBytes = extern struct {
 
     fn init(m: *const MotorSettings) MotorSettingsBytes {
         return .{
-            .mode = @intFromEnum(m.spring_settings.mode),
+            .mode = @backingInt(m.spring_settings.mode),
             .frequency = m.spring_settings.frequency,
             .damping = m.spring_settings.damping,
             .min_force_limit = m.min_force_limit,
@@ -266,7 +266,7 @@ const MotorSettingsBytes = extern struct {
 
     fn toMotorSettings(self: *const MotorSettingsBytes) MotorSettings {
         return .{
-            .spring_settings = .{ .mode = @enumFromInt(self.mode), .frequency = self.frequency, .damping = self.damping },
+            .spring_settings = .{ .mode = @fromBackingInt(@intCast(self.mode)), .frequency = self.frequency, .damping = self.damping },
             .min_force_limit = self.min_force_limit,
             .max_force_limit = self.max_force_limit,
             .min_torque_limit = self.min_torque_limit,
@@ -912,12 +912,12 @@ fn testPath(allocator: Allocator, num: u32, looping: bool) Allocator.Error!*Path
 }
 
 test "PathRotationConstraintType has Jolt's values" {
-    try testing.expectEqual(@as(i32, 0), @intFromEnum(PathRotationConstraintType.free));
-    try testing.expectEqual(@as(i32, 1), @intFromEnum(PathRotationConstraintType.constrain_around_tangent));
-    try testing.expectEqual(@as(i32, 2), @intFromEnum(PathRotationConstraintType.constrain_around_normal));
-    try testing.expectEqual(@as(i32, 3), @intFromEnum(PathRotationConstraintType.constrain_around_binormal));
-    try testing.expectEqual(@as(i32, 4), @intFromEnum(PathRotationConstraintType.constrain_to_path));
-    try testing.expectEqual(@as(i32, 5), @intFromEnum(PathRotationConstraintType.fully_constrained));
+    try testing.expectEqual(@as(i32, 0), @backingInt(PathRotationConstraintType.free));
+    try testing.expectEqual(@as(i32, 1), @backingInt(PathRotationConstraintType.constrain_around_tangent));
+    try testing.expectEqual(@as(i32, 2), @backingInt(PathRotationConstraintType.constrain_around_normal));
+    try testing.expectEqual(@as(i32, 3), @backingInt(PathRotationConstraintType.constrain_around_binormal));
+    try testing.expectEqual(@as(i32, 4), @backingInt(PathRotationConstraintType.constrain_to_path));
+    try testing.expectEqual(@as(i32, 5), @backingInt(PathRotationConstraintType.fully_constrained));
     try testing.expectEqual(@as(usize, 4), @sizeOf(PathRotationConstraintType)); // Written as an int by the binary state
 }
 
@@ -1014,7 +1014,7 @@ test "PathConstraintSettings: defaults, binary state, restoreFromBinaryState thr
         var result = try testRestoreSettings(allocator, other);
         defer result.deinit();
         const restored = virtual.downcast(PathConstraintSettings, virtual.downcast(TwoBodyConstraintSettings, result.getPtr().?));
-        try testing.expectEqual(@as(i32, 77), @intFromEnum(restored.rotation_constraint_type));
+        try testing.expectEqual(@as(i32, 77), @backingInt(restored.rotation_constraint_type));
     }
 
     // Out of memory while restoring: the error arrives, nothing leaks
@@ -1272,8 +1272,8 @@ test "PathConstraint: the rotation constraint types, the motor states, the limit
     var path = RefConst(PathConstraintPath).init((try testPath(allocator, 4, false)).asPath());
     defer path.deinit();
 
-    for ([_]PathRotationConstraintType{ .free, .constrain_around_tangent, .constrain_around_normal, .constrain_around_binormal, .constrain_to_path, .fully_constrained, @enumFromInt(9) }) |rotation_type| {
-        for ([_]MotorState{ .off, .velocity, .position, .position_and_velocity, @enumFromInt(7) }) |motor_state| {
+    for ([_]PathRotationConstraintType{ .free, .constrain_around_tangent, .constrain_around_normal, .constrain_around_binormal, .constrain_to_path, .fully_constrained, @fromBackingInt(@intCast(9)) }) |rotation_type| {
+        for ([_]MotorState{ .off, .velocity, .position, .position_and_velocity, @fromBackingInt(@intCast(7)) }) |motor_state| {
             // Body 2 is dynamic and rotating, body 1 fixed to the world: the path is in world space, body 2 starts near the
             // middle of the path
             const start = path.get().?.getPointOnPath(1.5).position.add(Vec3.init(0.05, 0.1, -0.05));
@@ -1314,7 +1314,7 @@ test "PathConstraint: the rotation constraint types, the motor states, the limit
             // The motor part: friction when off, the motor otherwise (the spring has stiffness), nothing for an unknown
             // state (no case of Jolt's switch matches, the part stays inactive)
             const motor = c.getTotalLambdaMotor() != 0.0;
-            try testing.expectEqual(@intFromEnum(motor_state) <= 3, motor);
+            try testing.expectEqual(@backingInt(motor_state) <= 3, motor);
             try testing.expectEqual(@as(f32, 0.0), c.getTotalLambdaPositionLimits()); // In the middle of the path
         }
     }

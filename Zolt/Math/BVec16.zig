@@ -9,7 +9,7 @@ const std = @import("std");
 const Core = @import("../Core/Core.zig");
 
 /// A vector consisting of 16 bytes
-pub const BVec16 = extern struct {
+pub const BVec16 = struct {
     /// Underlying vector type
     pub const Type = @Vector(16, u8);
 

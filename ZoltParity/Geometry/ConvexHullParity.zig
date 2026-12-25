@@ -243,7 +243,7 @@ fn checkHull(ctx: *Context, cloud: usize, positions: []const Vec3, params: []con
 
         var actual = std.mem.zeroes(Summary);
         const zolt_result = try zolt_builder.initialize(p.max_vertices, p.tolerance);
-        actual.result = @intFromEnum(zolt_result.result);
+        actual.result = @backingInt(zolt_result.result);
         if (zolt_result.error_message) |e| zolt_error = e;
         actual.error_message = copyErrorMessage(zolt_error);
 
@@ -271,7 +271,7 @@ fn checkHull(ctx: *Context, cloud: usize, positions: []const Vec3, params: []con
 
         ctx.summary.check(.{ cloud, positions.len, p.max_vertices, p.tolerance }, actual, expected);
 
-        ctx.stats.results[@intFromEnum(zolt_result.result)] += 1;
+        ctx.stats.results[@backingInt(zolt_result.result)] += 1;
         if (actual.num_faces == 2 and positions.len > 3) ctx.stats.two_d += 1; // The 2D fallback
         ctx.stats.faces += @intCast(actual.num_faces);
         ctx.stats.max_faces = @max(ctx.stats.max_faces, @as(usize, @intCast(actual.num_faces)));

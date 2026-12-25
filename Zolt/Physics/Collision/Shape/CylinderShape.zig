@@ -895,9 +895,9 @@ test "CylinderShape: CollideSoftBodyVertices" {
         transform.mulVec3(Vec3.init(0, 0, 0)), // Infinite mass
     };
     var inv_masses = [_]f32{ 1, 1, 1, 1, 0 };
-    var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 5;
-    var penetrations = [_]f32{-math.flt_max} ** 5;
-    var indices = [_]i32{-1} ** 5;
+    var planes: [5]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+    var penetrations: [5]f32 = @splat(-math.flt_max);
+    var indices: [5]i32 = @splat(-1);
     const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
     cylinder.asShape().collideSoftBodyVertices(transform, Vec3.one(), &vertices, 5, 6);
 
@@ -984,7 +984,7 @@ test "CylinderShape: binary state, restoreFromBinaryState and the registration" 
     const functions = ShapeFunctions.get(.cylinder);
     try testing.expect(functions.construct != null);
     try testing.expect(functions.color.eql(Color.green));
-    try testing.expect(RegisterTypes.registry.shape_functions[@intFromEnum(ShapeSubType.cylinder)].construct == functions.construct);
+    try testing.expect(RegisterTypes.registry.shape_functions[@backingInt(ShapeSubType.cylinder)].construct == functions.construct);
 }
 
 test "CylinderShape: every creation path that allocates reports out of memory" {

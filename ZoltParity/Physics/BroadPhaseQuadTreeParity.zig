@@ -279,7 +279,7 @@ const ZoltWorld = struct {
             (try BoxShape.create(self.allocator, loadVec3(&desc.size), .{ .convex_radius = 0.0 })).asShape()
         else
             (try SphereShape.create(self.allocator, desc.size[0], .{})).asShape();
-        var settings = BodyCreationSettings.initWithShape(shape, RVec3.init(desc.position[0], desc.position[1], desc.position[2]), Quat.init(desc.rotation[0], desc.rotation[1], desc.rotation[2], desc.rotation[3]), @enumFromInt(desc.motion_type), @intCast(desc.object_layer));
+        var settings = BodyCreationSettings.initWithShape(shape, RVec3.init(desc.position[0], desc.position[1], desc.position[2]), Quat.init(desc.rotation[0], desc.rotation[1], desc.rotation[2], desc.rotation[3]), @fromBackingInt(@intCast(desc.motion_type)), @intCast(desc.object_layer));
         defer settings.deinit();
         const body = try self.body_manager.allocateBody(&settings);
         if (!self.body_manager.addBody(body)) {
@@ -488,7 +488,7 @@ const Driver = struct {
     zolt_world: *ZoltWorld,
     ids: []u32,
     is_dynamic: []bool,
-    counts: [@typeInfo(OpKind).@"enum".fields.len]u32 = @splat(0),
+    counts: [@typeInfo(OpKind).@"enum".field_names.len]u32 = @splat(0),
     num_hits: u64 = 0,
     num_pairs: u64 = 0,
     max_depth: u32 = 0,
@@ -671,12 +671,12 @@ const Driver = struct {
             for (weights) |w| total += w;
             var r = self.rng.intRange(u32, 0, total - 1);
             for (weights, 0..) |w, i| {
-                if (r < w) break :blk @enumFromInt(i);
+                if (r < w) break :blk @fromBackingInt(@intCast(i));
                 r -= w;
             }
             unreachable;
         };
-        self.counts[@intFromEnum(kind)] += 1;
+        self.counts[@backingInt(kind)] += 1;
 
         switch (kind) {
             .add, .add_abort, .add_single => {
@@ -825,7 +825,7 @@ fn runScene(allocator: Allocator, scene: *const Scene) !u64 {
             .rotation = driver.randomRotation(),
             .size = driver.sizeFor(),
             .shape = if (dynamic.* or driver.chance(50)) 1 else 0,
-            .motion_type = if (dynamic.*) @intFromEnum(MotionType.dynamic) else @intFromEnum(MotionType.static),
+            .motion_type = if (dynamic.*) @backingInt(MotionType.dynamic) else @backingInt(MotionType.static),
             .object_layer = driver.rng.intRange(u32, 0, num_object_layers - 1),
         };
         const zolt_id = try zolt_world.createBody(&body_desc);
@@ -856,10 +856,10 @@ fn runScene(allocator: Allocator, scene: *const Scene) !u64 {
 
     // Every operation ran, the queries found something
     for (driver.counts, 0..) |n, i| {
-        const kind: OpKind = @enumFromInt(i);
+        const kind: OpKind = @fromBackingInt(@intCast(i));
         const rebuilds = kind == .update or kind == .update_prepare or kind == .update_finalize or kind == .optimize;
         if (n == 0 and !(rebuilds and scene.rebuild_weight == 0) and kind != .update_finalize) {
-            std.debug.print("{s}: operation {t} never ran\n", .{ scene.name, @as(OpKind, @enumFromInt(i)) });
+            std.debug.print("{s}: operation {t} never ran\n", .{ scene.name, @as(OpKind, @fromBackingInt(@intCast(i))) });
             return error.CoverageMissing;
         }
     }

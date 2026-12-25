@@ -138,7 +138,7 @@ fn runLayer(name: []const u8, seed: u32, kind: Kind, num_poses: usize, frames: u
     defer w.deinit();
     try makeOps(&w, num_poses, seed +% 1, frames, kind == .recorder);
 
-    const result: JoltResult = .{ .handle = jolt.jolt_dr_run_skeleton_ops(poses.jolt_poses.ptr, @intCast(num_poses), w.bytes.items.ptr, w.bytes.items.len, @intFromEnum(kind)).? };
+    const result: JoltResult = .{ .handle = jolt.jolt_dr_run_skeleton_ops(poses.jolt_poses.ptr, @intCast(num_poses), w.bytes.items.ptr, w.bytes.items.len, @backingInt(kind)).? };
     defer result.deinit();
 
     var context: pr.PhysicsContext = .{ .allocator = allocator, .poses = poses.pointers };

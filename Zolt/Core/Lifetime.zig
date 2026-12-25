@@ -12,6 +12,7 @@
 //! D9). Jolt leaves such a member indeterminate, and the stream then overwrites it.
 
 const std = @import("std");
+const Reflection = @import("Reflection.zig");
 const Allocator = std.mem.Allocator;
 
 /// True when `T` declares `pub const empty: T` (std.ArrayList, StaticArray, Ref, ...), the Zig equivalent of a default
@@ -26,7 +27,7 @@ fn hasEmptyValue(comptime T: type) bool {
 /// - otherwise see `defaultConstruct`.
 pub fn defaultValue(comptime T: type, allocator: Allocator) Allocator.Error!T {
     if (comptime @typeInfo(T) == .@"struct" and @hasDecl(T, "initDefault")) {
-        const params = @typeInfo(@TypeOf(T.initDefault)).@"fn".params;
+        const params = @typeInfo(@TypeOf(T.initDefault)).@"fn".param_types;
         return switch (params.len) {
             0 => T.initDefault(),
             1 => T.initDefault(allocator),
@@ -48,14 +49,14 @@ pub fn defaultConstruct(comptime T: type, element: *T) void {
         } else if (comptime s.layout == .@"packed") {
             // Bit fields: zero, then the fields with a default value get it
             element.* = std.mem.zeroes(T);
-            inline for (s.fields) |field| {
-                if (comptime field.default_value_ptr != null)
-                    @field(element, field.name) = comptime field.defaultValue().?;
+            inline for (Reflection.structFields(T)) |field| {
+                if (comptime field.attrs.default_value_ptr != null)
+                    @field(element, field.name) = comptime field.attrs.defaultValue(field.type).?;
             }
-        } else inline for (s.fields) |field| {
-            if (comptime field.is_comptime) continue;
-            if (comptime field.default_value_ptr != null)
-                @field(element, field.name) = comptime field.defaultValue().?
+        } else inline for (Reflection.structFields(T)) |field| {
+            if (comptime field.attrs.@"comptime") continue;
+            if (comptime field.attrs.default_value_ptr != null)
+                @field(element, field.name) = comptime field.attrs.defaultValue(field.type).?
             else
                 defaultConstruct(field.type, &@field(element, field.name));
         },
@@ -67,8 +68,8 @@ pub fn defaultConstruct(comptime T: type, element: *T) void {
 /// True when `destruct` does something for T (the C++ type has a non-trivial destructor)
 pub fn hasDestructor(comptime T: type) bool {
     return switch (@typeInfo(T)) {
-        .@"struct" => |s| @hasDecl(T, "deinit") or (s.layout != .@"packed" and for (s.fields) |field| {
-            if (!field.is_comptime and hasDestructor(field.type))
+        .@"struct" => |s| @hasDecl(T, "deinit") or (s.layout != .@"packed" and for (Reflection.structFields(T)) |field| {
+            if (!field.attrs.@"comptime" and hasDestructor(field.type))
                 break true;
         } else false),
         .array => |a| hasDestructor(a.child),
@@ -81,13 +82,13 @@ pub fn hasDestructor(comptime T: type) bool {
 pub fn destruct(comptime T: type, allocator: Allocator, element: *T) void {
     switch (@typeInfo(T)) {
         .@"struct" => |s| if (comptime @hasDecl(T, "deinit")) {
-            switch (@typeInfo(@TypeOf(T.deinit)).@"fn".params.len) {
+            switch (@typeInfo(@TypeOf(T.deinit)).@"fn".param_types.len) {
                 1 => element.deinit(),
                 2 => element.deinit(allocator),
                 else => @compileError(@typeName(T) ++ ".deinit must take no arguments or an allocator"),
             }
-        } else inline for (s.fields) |field| {
-            if (comptime !field.is_comptime and s.layout != .@"packed" and hasDestructor(field.type))
+        } else inline for (Reflection.structFields(T)) |field| {
+            if (comptime !field.attrs.@"comptime" and s.layout != .@"packed" and hasDestructor(field.type))
                 destruct(field.type, allocator, &@field(element, field.name));
         },
         .array => |a| if (comptime hasDestructor(a.child)) {

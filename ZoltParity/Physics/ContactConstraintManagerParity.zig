@@ -281,7 +281,7 @@ const Listener = struct {
 
     pub fn onContactValidate(self: *Listener, body1: *const Body, body2: *const Body, base_offset: RVec3, collision_result: *const CollideShapeResult) ValidateResult {
         _ = .{ self, collision_result };
-        return @enumFromInt((body1.getID().getIndex() + body2.getID().getIndex() + @as(u32, if (base_offset.getX() > 0.0) 1 else 0)) % 4);
+        return @fromBackingInt(@intCast((body1.getID().getIndex() + body2.getID().getIndex() + @as(u32, if (base_offset.getX() > 0.0) 1 else 0)) % 4));
     }
 
     pub fn onContactAdded(self: *Listener, body1: *const Body, body2: *const Body, manifold: *const ContactManifold, settings: *ContactSettings) void {
@@ -470,7 +470,7 @@ const World = struct {
     }
 
     fn addBody(self: *World, desc: *const CCMBodyDesc) !u32 {
-        const motion_type: zolt.MotionType = @enumFromInt(desc.motion_type);
+        const motion_type: zolt.MotionType = @fromBackingInt(@intCast(desc.motion_type));
         const shape = try BoxShape.create(self.allocator, load3(&desc.half_extent), .{ .convex_radius = desc.convex_radius });
         var settings = BodyCreationSettings.initWithShape(shape.asShape(), loadR3(&desc.position), loadQuat(&desc.rotation), motion_type, if (motion_type == .static) 0 else 1);
         defer settings.deinit();
@@ -590,7 +590,7 @@ const World = struct {
 
     fn validate(self: *World, id1: u32, id2: u32, base_offset: *const [3]Real) u32 {
         const result: CollideShapeResult = .initDefault();
-        return @intCast(@intFromEnum(self.manager.validateContactPoint(self.getBody(id1), self.getBody(id2), loadR3(base_offset), &result)));
+        return @intCast(@backingInt(self.manager.validateContactPoint(self.getBody(id1), self.getBody(id2), loadR3(base_offset), &result)));
     }
 
     fn dumpConstraints(self: *World, with_impulses: bool, rec: Rec) void {
@@ -798,21 +798,21 @@ const Coverage = struct {
         refound_restored_ccd_manifold,
         refound_failed_manifold,
     };
-    hits: [@typeInfo(Kind).@"enum".fields.len]u32 = @splat(0),
+    hits: [@typeInfo(Kind).@"enum".field_names.len]u32 = @splat(0),
 
     fn hit(self: *Coverage, kind: Kind) void {
-        self.hits[@intFromEnum(kind)] += 1;
+        self.hits[@backingInt(kind)] += 1;
     }
 
     fn add(self: *Coverage, kind: Kind, count: u32) void {
-        self.hits[@intFromEnum(kind)] += count;
+        self.hits[@backingInt(kind)] += count;
     }
 
     fn check(self: *const Coverage) !void {
         var ok = true;
         for (self.hits, 0..) |h, i| {
             if (h < min_hits) {
-                std.debug.print("ContactConstraintManagerParity: coverage of {s} is {d} < {d}\n", .{ @tagName(@as(Kind, @enumFromInt(i))), h, min_hits });
+                std.debug.print("ContactConstraintManagerParity: coverage of {s} is {d} < {d}\n", .{ @tagName(@as(Kind, @fromBackingInt(@intCast(i)))), h, min_hits });
                 ok = false;
             }
         }
@@ -1074,7 +1074,7 @@ fn runScenario(allocator: Allocator, rng: *fw.Rng, scenario_index: usize, covera
             .friction = if (rng.intRange(u32, 0, 4) == 0) 0.0 else rng.float(0.0, 1.0),
             .restitution = if (rng.intRange(u32, 0, 1) == 0) 0.0 else rng.float(0.0, 1.0),
             .gravity_factor = rng.float(0.0, 2.0),
-            .motion_type = @intFromEnum(motion_type),
+            .motion_type = @backingInt(motion_type),
             .is_sensor = @intFromBool(is_sensor),
             .allowed_dofs = allowed_dofs,
             .activate = @intFromBool(rng.intRange(u32, 0, 3) != 0),
@@ -1399,7 +1399,7 @@ test "ContactConstraintManager parity: restore into a cache that is too small" {
             .friction = 0.5,
             .restitution = 0.0,
             .gravity_factor = 1.0,
-            .motion_type = @intFromEnum(zolt.MotionType.dynamic),
+            .motion_type = @backingInt(zolt.MotionType.dynamic),
             .is_sensor = 0,
             .allowed_dofs = zolt.AllowedDOFs.all.toInt(),
             .activate = 1,

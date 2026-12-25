@@ -918,7 +918,7 @@ test "ScaledShape: binary state, sub shape state, restoreFromBinaryState and sav
     var buffer: [64]u8 = undefined;
     const bytes = saveToBuffer(scaled.asShape(), &buffer);
     try testing.expectEqual(@as(usize, 1 + 8 + 12), bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.scaled), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.scaled), bytes[0]);
 
     // Restore: the inner shape comes from the sub shape state
     var result = try restoreFromBuffer(allocator, bytes);

@@ -197,7 +197,7 @@ pub const ConvexHullShape = struct {
         }
     };
 
-    pub const Point = extern struct {
+    pub const Point = struct {
         /// Position of vertex
         position: Vec3,
         /// Number of faces in the face array below
@@ -2203,9 +2203,9 @@ test "ConvexHullShape: CollideSoftBodyVertices (unscaled and scaled, inside, out
             transform.mulVec3(Vec3.zero()), // Infinite mass
         };
         var inv_masses = [_]f32{ 1, 1, 1, 0 };
-        var planes = [_]Plane{Plane.init(Vec3.zero(), 0.0)} ** 4;
-        var penetrations = [_]f32{-math.flt_max} ** 4;
-        var indices = [_]i32{-1} ** 4;
+        var planes: [4]Plane = @splat(Plane.init(Vec3.zero(), 0.0));
+        var penetrations: [4]f32 = @splat(-math.flt_max);
+        var indices: [4]i32 = @splat(-1);
         const vertices = CollideSoftBodyVertexIterator.init(.init(&positions[0], .{}), .init(&inv_masses[0], .{}), .init(&planes[0], .{}), .init(&penetrations[0], .{}), .init(&indices[0], .{}));
         shape.collideSoftBodyVertices(transform, scale, &vertices, 4, 7);
 

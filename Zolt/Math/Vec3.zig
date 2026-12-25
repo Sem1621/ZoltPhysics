@@ -18,7 +18,7 @@ const Vec4 = @import("Vec4.zig").Vec4;
 
 /// 3 component vector (stored as 4 vectors).
 /// Note that we keep the 4th component the same as the 3rd component to avoid divisions by zero when JPH_FLOATING_POINT_EXCEPTIONS_ENABLED defined
-pub const Vec3 = extern struct {
+pub const Vec3 = struct {
     pub const Type = @Vector(4, f32);
 
     value: Type,
@@ -450,7 +450,7 @@ pub const Vec3 = extern struct {
     /// Swizzle the elements in the vector
     pub fn swizzle(self: Vec3, comptime sx: Swizzle, comptime sy: Swizzle, comptime sz: Swizzle) Vec3 {
         comptime std.debug.assert(sx != .w and sy != .w and sz != .w);
-        return .{ .value = @shuffle(f32, self.value, undefined, @Vector(4, i32){ @intFromEnum(sx), @intFromEnum(sy), @intFromEnum(sz), @intFromEnum(sz) }) };
+        return .{ .value = @shuffle(f32, self.value, undefined, @Vector(4, i32){ @backingInt(sx), @backingInt(sy), @backingInt(sz), @backingInt(sz) }) };
     }
 
     /// Replicate the X component to all components

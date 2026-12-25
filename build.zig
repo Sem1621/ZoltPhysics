@@ -233,7 +233,7 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(performance_test);
     const run_performance_test = b.addRunArtifact(performance_test);
-    if (b.args) |args| run_performance_test.addArgs(args);
+    run_performance_test.addPassthruArgs();
     const performance_test_step = b.step("performance-test", "Run the port of PerformanceTest (arguments after --)");
     performance_test_step.dependOn(&run_performance_test.step);
     check_step.dependOn(&performance_test.step);
@@ -305,7 +305,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .target = reference_target,
             // The reference is always optimized: results don't depend on it and it keeps the step fast
-            .optimize = .ReleaseFast,
+            .optimize = .fast,
             .link_libcpp = true,
             .sanitize_c = .off,
         }),
@@ -436,7 +436,7 @@ pub fn build(b: *std.Build) void {
         .name = "JoltHelloWorld",
         .root_module = b.createModule(.{
             .target = reference_target,
-            .optimize = .ReleaseFast,
+            .optimize = .fast,
             .link_libcpp = true,
             .sanitize_c = .off,
         }),
@@ -480,7 +480,7 @@ pub fn build(b: *std.Build) void {
         .name = "JoltPerformanceTest",
         .root_module = b.createModule(.{
             .target = reference_target,
-            .optimize = .ReleaseFast,
+            .optimize = .fast,
             .link_libcpp = true,
             .sanitize_c = .off,
         }),
@@ -490,7 +490,7 @@ pub fn build(b: *std.Build) void {
     jolt_performance_test.root_module.linkLibrary(jolt_cpp);
     const run_jolt_performance_test = b.addRunArtifact(jolt_performance_test);
     run_jolt_performance_test.setCwd(b.path("."));
-    if (b.args) |args| run_jolt_performance_test.addArgs(args);
+    run_jolt_performance_test.addPassthruArgs();
     const jolt_performance_test_step = b.step("jolt-performance-test", "Run the C++ PerformanceTest built like the parity reference (arguments after --)");
     jolt_performance_test_step.dependOn(&run_jolt_performance_test.step);
 
@@ -525,12 +525,12 @@ pub fn build(b: *std.Build) void {
     const bench_user_types_module = b.createModule(.{
         .root_source_file = user_types_source,
         .target = reference_target,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
     });
     const zolt_bench = b.createModule(.{
         .root_source_file = b.path("Zolt/zolt.zig"),
         .target = reference_target,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
         .imports = &.{
             .{ .name = "zolt_options", .module = options_module },
             .{ .name = "zolt_user_types", .module = bench_user_types_module },
@@ -541,7 +541,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("ZoltPerformanceTest/PerformanceTest.zig"),
             .target = reference_target,
-            .optimize = .ReleaseFast,
+            .optimize = .fast,
             .imports = &.{
                 .{ .name = "zolt", .module = zolt_bench },
             },
@@ -571,7 +571,7 @@ pub fn build(b: *std.Build) void {
     run_perf_budget.addArtifactArg(jolt_performance_test);
     run_perf_budget.setCwd(b.path(".")); // The Ragdoll scene reads Assets/
     run_perf_budget.stdio = .inherit;
-    if (b.args) |args| run_perf_budget.addArgs(args); // Only these scenes: `zig build perf-budget -- Pyramid`
+    run_perf_budget.addPassthruArgs(); // Only these scenes: `zig build perf-budget -- Pyramid`
     const perf_budget_step = b.step("perf-budget", "Fail when the physics updates of ZoltPerformanceTest take more instructions than their budget (needs valgrind)");
     perf_budget_step.dependOn(&run_perf_budget.step);
 }

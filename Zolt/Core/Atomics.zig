@@ -22,7 +22,7 @@ fn failureOrder(comptime order: AtomicOrder) AtomicOrder {
 /// (C++ compares the object representation, Zig's @cmpxchgWeak takes no floats).
 fn cmpxchgWeak(comptime T: type, atomic: *std.atomic.Value(T), expected_value: T, new_value: T, comptime success_order: AtomicOrder, comptime fail_order: AtomicOrder) ?T {
     if (@typeInfo(T) == .float) {
-        const Bits = std.meta.Int(.unsigned, @bitSizeOf(T));
+        const Bits = @Int(.unsigned, @bitSizeOf(T));
         const bits: *Bits = @ptrCast(&atomic.raw);
         const current = @cmpxchgWeak(Bits, bits, @as(Bits, @bitCast(expected_value)), @as(Bits, @bitCast(new_value)), success_order, fail_order) orelse return null;
         return @bitCast(current);

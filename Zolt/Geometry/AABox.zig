@@ -22,7 +22,7 @@ const Triangle = @import("Triangle.zig").Triangle;
 const VertexArray = @import("VertexArray.zig");
 
 /// Axis aligned box
-pub const AABox = extern struct {
+pub const AABox = struct {
     /// Bounding box min and max
     min: Vec3,
     max: Vec3,

@@ -80,7 +80,7 @@ pub const Log = struct {
     }
 
     pub fn writeOp(self: *Log, op: LogOp) void {
-        self.writeRaw(@intFromEnum(op));
+        self.writeRaw(@backingInt(op));
     }
 
     pub fn writeRVec3(self: *Log, v: RVec3) void {
@@ -190,7 +190,7 @@ pub const ParityRenderer = struct {
         self.log.writeRVec3(v2);
         self.log.writeRVec3(v3);
         self.log.writeColor(color);
-        self.log.writeRaw(@intFromEnum(cast_shadow));
+        self.log.writeRaw(@backingInt(cast_shadow));
     }
 
     pub fn createTriangleBatch(self: *ParityRenderer, triangles: []const Triangle) Batch {
@@ -236,9 +236,9 @@ pub const ParityRenderer = struct {
             const id: u32 = if (lod.triangle_batch.get()) |b| @as(*const BatchImpl, @alignCast(@fieldParentPtr("base", b))).id else 0;
             self.log.writeRaw(id);
         }
-        self.log.writeRaw(@intFromEnum(cull_mode));
-        self.log.writeRaw(@intFromEnum(cast_shadow));
-        self.log.writeRaw(@intFromEnum(draw_mode));
+        self.log.writeRaw(@backingInt(cull_mode));
+        self.log.writeRaw(@backingInt(cast_shadow));
+        self.log.writeRaw(@backingInt(draw_mode));
     }
 
     pub fn drawText3D(self: *ParityRenderer, position: RVec3, string: []const u8, color: Color, height: f32) void {
@@ -566,7 +566,7 @@ pub fn bodyDrawSettings(bits: u32, shape_color: u8, soft_body_constraint_color: 
         .draw_get_supporting_face = bits & Bits.draw_get_supporting_face != 0,
         .draw_shape = bits & Bits.draw_shape != 0,
         .draw_shape_wireframe = bits & Bits.draw_shape_wireframe != 0,
-        .draw_shape_color = @enumFromInt(shape_color),
+        .draw_shape_color = @fromBackingInt(@intCast(shape_color)),
         .draw_bounding_box = bits & Bits.draw_bounding_box != 0,
         .draw_center_of_mass_transform = bits & Bits.draw_center_of_mass_transform != 0,
         .draw_world_transform = bits & Bits.draw_world_transform != 0,
@@ -584,7 +584,7 @@ pub fn bodyDrawSettings(bits: u32, shape_color: u8, soft_body_constraint_color: 
         .draw_soft_body_rod_states = bits & (@as(u32, 1) << (first + 8)) != 0,
         .draw_soft_body_rod_bend_twist_constraints = bits & (@as(u32, 1) << (first + 9)) != 0,
         .draw_soft_body_predicted_bounds = bits & (@as(u32, 1) << (first + 10)) != 0,
-        .draw_soft_body_constraint_color = @enumFromInt(soft_body_constraint_color),
+        .draw_soft_body_constraint_color = @fromBackingInt(@intCast(soft_body_constraint_color)),
     };
 }
 
@@ -656,7 +656,7 @@ pub const OpWriter = struct {
     }
 
     pub fn writeOp(self: *OpWriter, op: Op) Allocator.Error!void {
-        try self.writeRaw(@intFromEnum(op));
+        try self.writeRaw(@backingInt(op));
     }
 
     pub fn writeRVec3(self: *OpWriter, v: RVec3) Allocator.Error!void {
@@ -1052,7 +1052,7 @@ pub const OpWriter = struct {
     pub fn drawConstraint(self: *OpWriter, constraint: u32, what: ConstraintDraw) Allocator.Error!void {
         try self.writeOp(.draw_constraint);
         try self.writeRaw(constraint);
-        try self.writeRaw(@intFromEnum(what));
+        try self.writeRaw(@backingInt(what));
     }
 
     pub fn setDrawConstraintSize(self: *OpWriter, constraint: u32, size: f32) Allocator.Error!void {
@@ -1068,7 +1068,7 @@ pub const OpWriter = struct {
 
     pub fn drawConstraintManager(self: *OpWriter, what: ConstraintDraw) Allocator.Error!void {
         try self.writeOp(.draw_constraint_manager);
-        try self.writeRaw(@intFromEnum(what));
+        try self.writeRaw(@backingInt(what));
     }
 
     pub fn drawBodies(self: *OpWriter, bits: u32, shape_color: u8, soft_body_constraint_color: u8, time_before_sleep: f32, use_filter: bool) Allocator.Error!void {
@@ -1182,8 +1182,8 @@ const OpReader = struct {
     }
 
     fn readModes(self: *OpReader) DebugRenderer.SolidOptions {
-        const cast_shadow: CastShadow = @enumFromInt(self.read(i32));
-        const draw_mode: DrawMode = @enumFromInt(self.read(i32));
+        const cast_shadow: CastShadow = @fromBackingInt(@intCast(self.read(i32)));
+        const draw_mode: DrawMode = @fromBackingInt(@intCast(self.read(i32)));
         return .{ .cast_shadow = cast_shadow, .draw_mode = draw_mode };
     }
 
@@ -1237,11 +1237,11 @@ pub fn runOpsWithShapes(allocator: Allocator, renderer: *DebugRenderer, ops: []c
 /// when the stream has their ops)
 pub fn runOpsWithContext(allocator: Allocator, renderer: *DebugRenderer, ops: []const u8, simple: ?*DebugRendererSimple, recorder: ?*DebugRendererRecorder, shapes: ?*ShapeContext, physics: ?*PhysicsContext) !void {
     var r: OpReader = .{ .bytes = ops };
-    var slots = [_]GeometryRef{.empty} ** num_geometry_slots;
+    var slots: [num_geometry_slots]GeometryRef = @splat(.empty);
     defer for (&slots) |*slot| slot.deinit();
 
     while (r.pos < ops.len) {
-        const op: Op = @enumFromInt(r.read(u8));
+        const op: Op = @fromBackingInt(@intCast(r.read(u8)));
         switch (op) {
             .draw_line => {
                 const from = r.readRVec3();
@@ -1253,7 +1253,7 @@ pub fn runOpsWithContext(allocator: Allocator, renderer: *DebugRenderer, ops: []
                 const v2 = r.readRVec3();
                 const v3 = r.readRVec3();
                 const color = r.readColor();
-                renderer.drawTriangle(v1, v2, v3, color, .{ .cast_shadow = @enumFromInt(r.read(i32)) });
+                renderer.drawTriangle(v1, v2, v3, color, .{ .cast_shadow = @fromBackingInt(@intCast(r.read(i32))) });
             },
             .draw_text3d => {
                 const position = r.readRVec3();
@@ -1284,16 +1284,16 @@ pub fn runOpsWithContext(allocator: Allocator, renderer: *DebugRenderer, ops: []
             .draw_box => {
                 const box = r.readAABox();
                 const color = r.readColor();
-                const cast_shadow: CastShadow = @enumFromInt(r.read(i32));
-                const draw_mode: DrawMode = @enumFromInt(r.read(i32));
+                const cast_shadow: CastShadow = @fromBackingInt(@intCast(r.read(i32)));
+                const draw_mode: DrawMode = @fromBackingInt(@intCast(r.read(i32)));
                 renderer.drawBox(box, color, .{ .cast_shadow = cast_shadow, .draw_mode = draw_mode });
             },
             .draw_box_matrix => {
                 const matrix = r.readRMat44();
                 const box = r.readAABox();
                 const color = r.readColor();
-                const cast_shadow: CastShadow = @enumFromInt(r.read(i32));
-                const draw_mode: DrawMode = @enumFromInt(r.read(i32));
+                const cast_shadow: CastShadow = @fromBackingInt(@intCast(r.read(i32)));
+                const draw_mode: DrawMode = @fromBackingInt(@intCast(r.read(i32)));
                 renderer.drawBoxMatrix(matrix, box, color, .{ .cast_shadow = cast_shadow, .draw_mode = draw_mode });
             },
             .create_geometry => {
@@ -1316,18 +1316,18 @@ pub fn runOpsWithContext(allocator: Allocator, renderer: *DebugRenderer, ops: []
                 const lod_scale_sq = r.read(f32);
                 const color = r.readColor();
                 const slot = r.read(u32);
-                const cull_mode: CullMode = @enumFromInt(r.read(i32));
-                const cast_shadow: CastShadow = @enumFromInt(r.read(i32));
-                const draw_mode: DrawMode = @enumFromInt(r.read(i32));
+                const cull_mode: CullMode = @fromBackingInt(@intCast(r.read(i32)));
+                const cast_shadow: CastShadow = @fromBackingInt(@intCast(r.read(i32)));
+                const draw_mode: DrawMode = @fromBackingInt(@intCast(r.read(i32)));
                 renderer.drawGeometry(matrix, world_space_bounds, lod_scale_sq, color, slots[slot].get().?, .{ .cull_mode = cull_mode, .cast_shadow = cast_shadow, .draw_mode = draw_mode });
             },
             .draw_geometry_auto_bounds => {
                 const matrix = r.readRMat44();
                 const color = r.readColor();
                 const slot = r.read(u32);
-                const cull_mode: CullMode = @enumFromInt(r.read(i32));
-                const cast_shadow: CastShadow = @enumFromInt(r.read(i32));
-                const draw_mode: DrawMode = @enumFromInt(r.read(i32));
+                const cull_mode: CullMode = @fromBackingInt(@intCast(r.read(i32)));
+                const cast_shadow: CastShadow = @fromBackingInt(@intCast(r.read(i32)));
+                const draw_mode: DrawMode = @fromBackingInt(@intCast(r.read(i32)));
                 renderer.drawGeometryAutoBounds(matrix, color, slots[slot].get().?, .{ .cull_mode = cull_mode, .cast_shadow = cast_shadow, .draw_mode = draw_mode });
             },
             .end_frame => if (recorder) |rec| try rec.endFrame(),
@@ -1515,7 +1515,7 @@ pub fn runOpsWithContext(allocator: Allocator, renderer: *DebugRenderer, ops: []
                 var batch = renderer.createTriangleBatch(triangles);
                 batch.deinit();
             },
-            _ => std.debug.panic("runOps: unknown op {d}", .{@intFromEnum(op)}),
+            _ => std.debug.panic("runOps: unknown op {d}", .{@backingInt(op)}),
         }
     }
 }
@@ -1582,7 +1582,7 @@ fn runPhysicsOp(op: Op, r: *OpReader, renderer: *DebugRenderer, context: *Physic
     switch (op) {
         .draw_constraint => {
             const c = context.constraints[r.read(u32)];
-            const what: ConstraintDraw = @enumFromInt(r.read(u8));
+            const what: ConstraintDraw = @fromBackingInt(@intCast(r.read(u8)));
             if (context.on_draw_constraint) |on_draw| on_draw.call(on_draw.context, c, what);
             switch (what) {
                 .constraint => c.drawConstraint(renderer),
@@ -1600,7 +1600,7 @@ fn runPhysicsOp(op: Op, r: *OpReader, renderer: *DebugRenderer, context: *Physic
         },
         .draw_constraint_manager => {
             const manager = context.constraint_manager orelse @panic("runOps: draw_constraint_manager without a ConstraintManager");
-            switch (@as(ConstraintDraw, @enumFromInt(r.read(u8)))) {
+            switch (@as(ConstraintDraw, @fromBackingInt(@intCast(r.read(u8))))) {
                 .constraint => manager.drawConstraints(renderer),
                 .limits => manager.drawConstraintLimits(renderer),
                 .reference_frame => manager.drawConstraintReferenceFrame(renderer),
@@ -1623,7 +1623,7 @@ fn runPhysicsOp(op: Op, r: *OpReader, renderer: *DebugRenderer, context: *Physic
             const delta_time = r.read(f32);
             const max_movement = r.read(f32);
             const result = body.updateSleepStateInternal(delta_time, max_movement, r.read(f32));
-            try context.writeResult(@as(u32, @intFromEnum(result)));
+            try context.writeResult(@as(u32, @backingInt(result)));
         },
         .move_body => {
             const body = context.bodies[r.read(u32)];
@@ -1670,7 +1670,7 @@ pub fn recordSize(bytes: []const u8) ?usize {
     const rmat44 = if (zolt.Core.double_precision) 3 * 16 + rvec3 else 64;
     const aabox = 24;
     if (bytes.len == 0) return null;
-    const op: LogOp = @enumFromInt(bytes[0]);
+    const op: LogOp = @fromBackingInt(@intCast(bytes[0]));
     const Reader = struct {
         fn u32At(b: []const u8, offset: usize) ?u32 {
             if (offset + 4 > b.len) return null;
@@ -1723,7 +1723,7 @@ pub fn compareLogs(name: []const u8, zolt_log: []const u8, jolt_log: []const u8)
 }
 
 fn printRecord(side: []const u8, record: []const u8) void {
-    const op_name = if (record.len == 0) "(end of log)" else if (std.enums.tagName(LogOp, @enumFromInt(record[0]))) |n| n else "(unknown op)";
+    const op_name = if (record.len == 0) "(end of log)" else if (std.enums.tagName(LogOp, @fromBackingInt(@intCast(record[0])))) |n| n else "(unknown op)";
     const shown = record[0..@min(record.len, 160)];
     std.debug.print("  {s}: {s} {x}{s}\n", .{ side, op_name, shown, if (shown.len < record.len) "..." else "" });
 }

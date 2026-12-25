@@ -45,7 +45,7 @@ fn kind(comptime T: type) Kind {
     if (T == VertexArrayList)
         return .array_list;
     switch (@typeInfo(T)) {
-        .pointer => |pointer| if (pointer.size == .one and !pointer.is_const) {
+        .pointer => |pointer| if (pointer.size == .one and !pointer.attrs.@"const") {
             const C = pointer.child;
             if (@typeInfo(C) == .@"struct" and @hasDecl(C, "capacity") and C == StaticArray(Vec3, C.capacity))
                 return .static_array;

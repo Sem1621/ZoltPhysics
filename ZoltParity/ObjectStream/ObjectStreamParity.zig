@@ -468,7 +468,7 @@ fn randomStreams(allocator: Allocator, schema: *const Schema, class: usize) !voi
     const c = &schema.classes[class];
     for (0..streams_per_class) |s| {
         for (formats) |f| {
-            const seed = (@as(u64, c.hash) << 16) ^ (s * 2 + @intFromEnum(f));
+            const seed = (@as(u64, c.hash) << 16) ^ (s * 2 + @backingInt(f));
             var prng: std.Random.DefaultPrng = .init(seed);
             var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
             defer arena.deinit();
@@ -500,7 +500,7 @@ fn mutatedStreams(allocator: Allocator, schema: *const Schema, class: usize, cou
             for (formats) |f| {
                 // An object of an undeclared class ends the read of a text stream only (binary misreads the rest)
                 if (mutation == .undeclared_object and f == .binary) continue;
-                const seed = (@as(u64, c.hash) << 24) ^ (@as(u64, @intFromEnum(mutation)) << 8) ^ (s * 2 + @intFromEnum(f));
+                const seed = (@as(u64, c.hash) << 24) ^ (@as(u64, @backingInt(mutation)) << 8) ^ (s * 2 + @backingInt(f));
                 var prng: std.Random.DefaultPrng = .init(seed);
                 const r = prng.random();
                 var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
@@ -638,7 +638,7 @@ test "ObjectStream P5: every prefix of the default and random streams" {
 
         // A random stream in each format
         for (formats) |f| {
-            const seed = @as(u64, c.hash) ^ 0x5005 ^ @intFromEnum(f);
+            const seed = @as(u64, c.hash) ^ 0x5005 ^ @backingInt(f);
             var prng: std.Random.DefaultPrng = .init(seed);
             var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
             defer arena.deinit();
@@ -695,7 +695,7 @@ fn zoltBinaryState(allocator: Allocator, bytes: []const u8, class: []const u8) !
             errdefer out.deinit();
             var wrapper = zolt.StreamOutWrapper.init(&out.writer);
             const Save = @TypeOf(T.saveBinaryState);
-            const result = if (@typeInfo(Save).@"fn".params.len == 2)
+            const result = if (@typeInfo(Save).@"fn".param_types.len == 2)
                 object.saveBinaryState(wrapper.streamOut())
             else
                 object.saveBinaryState(wrapper.streamOut(), true, true);
@@ -993,7 +993,7 @@ test "ObjectStream P6: number words read like C++ IStringStream >> T and strtoul
         for (words) |word| {
             total += 1;
             var bits: u64 = 0;
-            const jolt_read = schema_mod.jolt_os_read_word(word.ptr, word.len, @intFromEnum(word_type), &bits);
+            const jolt_read = schema_mod.jolt_os_read_word(word.ptr, word.len, @backingInt(word_type), &bits);
             try std.testing.expect(jolt_read >= 0);
             const zolt_bits = try zoltReadWord(allocator, word, word_type);
             const same = if (jolt_read == 1) (zolt_bits != null and zolt_bits.? == bits) else zolt_bits == null;

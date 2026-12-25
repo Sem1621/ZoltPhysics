@@ -262,7 +262,7 @@ test "DebugRendererSimple: triangles and wireframes of a batch, the fallback Dra
     try std.testing.expectEqual(@as(usize, 72), r.lines.items.len);
 
     // An unknown draw mode draws nothing (Jolt's switch without default)
-    r.base.base.drawBox(AABox.init(Vec3.zero(), Vec3.one()), Color.red, .{ .draw_mode = @enumFromInt(7) });
+    r.base.base.drawBox(AABox.init(Vec3.zero(), Vec3.one()), Color.red, .{ .draw_mode = @fromBackingInt(@intCast(7)) });
     try std.testing.expectEqual(@as(usize, 72), r.lines.items.len);
 }
 

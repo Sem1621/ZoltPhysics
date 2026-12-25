@@ -140,7 +140,7 @@ test "TestSixDOFMotorVelocityAcceleration" {
             settings.position2 = RVec3.zero();
             settings.motor_settings[axis].spring_settings = SpringSettings.init(.mass_normalized_stiffness_and_damping, 0.0, damping);
             const constraint = try context.createConstraint(SixDOFConstraint, Body.fixedToWorld(), body, settings.asTwoBodySettingsConst());
-            constraint.setMotorState(@enumFromInt(axis), .position_and_velocity);
+            constraint.setMotorState(@fromBackingInt(@intCast(axis)), .position_and_velocity);
             var target = Vec3.zero();
             target.setComponent(@intCast(axis % 3), target_velocity);
             if (is_rotation)
@@ -300,7 +300,7 @@ test "TestSixDOFPositionMotors" {
         constraint.setTargetOrientationCS(target);
         for (0..3) |i| {
             if ((mask & (@as(u32, 1) << @intCast(i))) != 0)
-                constraint.setMotorState(@enumFromInt(3 + i), .position);
+                constraint.setMotorState(@fromBackingInt(@intCast(3 + i)), .position);
         }
 
         _ = try context.simulate(3.0, {});

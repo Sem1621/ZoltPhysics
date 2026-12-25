@@ -120,6 +120,7 @@ const RayCastBodyCollector = BroadPhaseQueryFile.RayCastBodyCollector;
 const CastShapeBodyCollector = BroadPhaseQueryFile.CastShapeBodyCollector;
 const CollideShapeBodyCollector = BroadPhaseQueryFile.CollideShapeBodyCollector;
 const BodyPairCollector = @import("BroadPhase.zig").BodyPairCollector;
+const Reflection = @import("../../../Core/Reflection.zig");
 
 const log = std.log.scoped(.zolt);
 
@@ -710,7 +711,7 @@ pub const QuadTree = struct {
         const root_node = self.getCurrentRoot();
 
         // Assert sane data
-        if (builtin.mode == .Debug)
+        if (builtin.mode == .debug)
             self.validateTree(bodies, tracking, root_node.index.load(.seq_cst), self.tree_state.num_bodies.load(.seq_cst));
 
         // Create space for all body ID's
@@ -850,7 +851,7 @@ pub const QuadTree = struct {
         // All queries that start from now on will use this new tree
         self.tree_state.root_node_index.store(new_root_idx, .seq_cst);
 
-        if (builtin.mode == .Debug)
+        if (builtin.mode == .debug)
             self.validateTree(bodies, tracking, new_root_node.index.load(.seq_cst), self.tree_state.num_bodies.load(.seq_cst));
     }
 
@@ -975,7 +976,7 @@ pub const QuadTree = struct {
             c.* = self.getNodeOrBodyBounds(bodies, n).getCenter();
 
         // The algorithm is a recursive tree build, but to avoid the call overhead we keep track of a stack here
-        const StackEntry = extern struct {
+        const StackEntry = struct {
             node_idx: u32, // Node index of node that is generated
             child_idx: i32, // Index of child that we're currently processing
             split: [5]u32, // Indices where the node ID's have been split to form 4 partitions
@@ -1245,7 +1246,7 @@ pub const QuadTree = struct {
         // so they will stay together as a batch and will make the tree rebuild cheaper
         const result = try self.buildTree(bodies, tracking, @ptrCast(body_ids), 0, centers_buffer);
 
-        if (builtin.mode == .Debug and result.root.isNode())
+        if (builtin.mode == .debug and result.root.isNode())
             self.validateTree(bodies, tracking, result.root.getNodeIndex(), @intCast(body_ids.len));
 
         return .{ .leaf_id = result.root, .leaf_bounds = result.bounds };
@@ -1966,9 +1967,9 @@ test "QuadTree node loads give the same bits as per lane loads" {
         // Random bits, including NaN patterns: the loads must not change any bit
         const words: *[31]u32 = @ptrCast(n);
         for (words) |*w| w.* = random.int(u32);
-        inline for (std.meta.fields(QuadTree.Node.BoundsArray)) |field| {
+        inline for (Reflection.enumFields(QuadTree.Node.BoundsArray)) |field| {
             const array = &@field(n, field.name);
-            const loaded: [4]u32 = @bitCast(n.loadBounds(@enumFromInt(field.value)).value);
+            const loaded: [4]u32 = @bitCast(n.loadBounds(@fromBackingInt(@intCast(field.value))).value);
             for (0..4) |i| try std.testing.expectEqual(@as(u32, @bitCast(array[i].load(.monotonic))), loaded[i]);
         }
         const ids: [4]u32 = n.loadChildIDs().value;
@@ -2139,7 +2140,7 @@ test "QuadTree deep tree: the walk stacks grow on the heap, findCollidingPairs, 
         tree.init(&t.node_allocator, allocator);
         defer tree.deinit(); // Frees the deep tree without allocating
         t.build(&tree);
-        if (builtin.mode == .Debug) tree.validateTree(bodies, t.tracking, tree.getCurrentRoot().index.load(.monotonic), DeepTreeTest.num_bodies);
+        if (builtin.mode == .debug) tree.validateTree(bodies, t.tracking, tree.getCurrentRoot().index.load(.monotonic), DeepTreeTest.num_bodies);
         try std.testing.expectEqual(@as(u32, DeepTreeTest.num_levels), tree.getMaxTreeDepth(tree.getCurrentRoot().getNodeID()));
 
         // A query that overlaps everything: 3 stack entries per level, the stack leaves its local buffer
@@ -2238,7 +2239,7 @@ test "QuadTree deep tree: the walk stacks grow on the heap, findCollidingPairs, 
             defer allocator.free(after);
             try std.testing.expectEqualSlices(u32, before, after);
             try std.testing.expect(tree.canBeUpdated());
-            if (builtin.mode == .Debug) tree.validateTree(bodies, t.tracking, tree.getCurrentRoot().index.load(.monotonic), DeepTreeTest.num_bodies);
+            if (builtin.mode == .debug) tree.validateTree(bodies, t.tracking, tree.getCurrentRoot().index.load(.monotonic), DeepTreeTest.num_bodies);
         }
     }
     try std.testing.expect(num_failures >= 3); // The node IDs, at least one growth of the node stack, the centers

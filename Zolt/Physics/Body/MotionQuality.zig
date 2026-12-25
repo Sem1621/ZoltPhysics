@@ -24,6 +24,6 @@ pub const MotionQuality = enum(u8) {
 
 test "MotionQuality values" {
     const std = @import("std");
-    try std.testing.expectEqual(@as(u8, 0), @intFromEnum(MotionQuality.discrete));
-    try std.testing.expectEqual(@as(u8, 1), @intFromEnum(MotionQuality.linear_cast));
+    try std.testing.expectEqual(@as(u8, 0), @backingInt(MotionQuality.discrete));
+    try std.testing.expectEqual(@as(u8, 1), @backingInt(MotionQuality.linear_cast));
 }

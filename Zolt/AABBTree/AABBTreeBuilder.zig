@@ -286,7 +286,7 @@ pub const AABBTreeBuilder = struct {
                 // You could also inspect the triangles that cause this issue and see if that part of the mesh can be fixed manually.
                 //
                 // When you do not fix this warning, the tree will be less efficient for collision detection, but it will still work.
-                if (builtin.mode == .Debug)
+                if (builtin.mode == .debug)
                     log.info("AABBTreeBuilder: Doing random split for {d} triangles (max per node: {d})!", .{ triangles.count(), self.max_triangles_per_leaf });
                 const half = triangles.count() / 2;
                 std.debug.assert(half > 0);

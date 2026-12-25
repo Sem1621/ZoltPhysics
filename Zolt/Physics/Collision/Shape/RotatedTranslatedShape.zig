@@ -1075,7 +1075,7 @@ test "RotatedTranslatedShape: binary state, sub shape state, restoreFromBinarySt
     var buffer: [64]u8 = undefined;
     const bytes = saveToBuffer(rt.asShape(), &buffer);
     try testing.expectEqual(@as(usize, 1 + 8 + 12 + 16), bytes.len);
-    try testing.expectEqual(@intFromEnum(ShapeSubType.rotated_translated), bytes[0]);
+    try testing.expectEqual(@backingInt(ShapeSubType.rotated_translated), bytes[0]);
 
     // Restore: is_rotation_identity is recalculated, the inner shape comes from the sub shape state
     var result = try restoreFromBuffer(allocator, bytes);

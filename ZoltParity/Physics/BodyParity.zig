@@ -394,7 +394,7 @@ fn makeShape(allocator: Allocator, desc: *const BodyShapeDesc) !RefConst(Shape) 
 fn makeBodyCreationSettings(allocator: Allocator, desc: *const BodyDesc) !BodyCreationSettings {
     const position = loadR3(&desc.position);
     const rotation = loadQuat(&desc.rotation);
-    const motion_type: zolt.MotionType = @enumFromInt(desc.motion_type);
+    const motion_type: zolt.MotionType = @fromBackingInt(@intCast(desc.motion_type));
     const layer: ObjectLayer = @intCast(desc.object_layer);
     var settings: BodyCreationSettings = undefined;
     if (desc.shape.use_settings != 0) {
@@ -413,7 +413,7 @@ fn makeBodyCreationSettings(allocator: Allocator, desc: *const BodyDesc) !BodyCr
     settings.collide_kinematic_vs_non_dynamic = desc.collide_kinematic_vs_non_dynamic != 0;
     settings.use_manifold_reduction = desc.use_manifold_reduction != 0;
     settings.apply_gyroscopic_force = desc.apply_gyroscopic_force != 0;
-    settings.motion_quality = @enumFromInt(desc.motion_quality);
+    settings.motion_quality = @fromBackingInt(@intCast(desc.motion_quality));
     settings.enhanced_internal_edge_removal = desc.enhanced_internal_edge_removal != 0;
     settings.allow_sleeping = desc.allow_sleeping != 0;
     settings.friction = desc.friction;
@@ -425,7 +425,7 @@ fn makeBodyCreationSettings(allocator: Allocator, desc: *const BodyDesc) !BodyCr
     settings.gravity_factor = desc.gravity_factor;
     settings.num_velocity_steps_override = desc.num_velocity_steps_override;
     settings.num_position_steps_override = desc.num_position_steps_override;
-    settings.override_mass_properties = @enumFromInt(desc.override_mass_properties);
+    settings.override_mass_properties = @fromBackingInt(@intCast(desc.override_mass_properties));
     settings.inertia_multiplier = desc.inertia_multiplier;
     settings.mass_properties_override.mass = desc.mass;
     settings.mass_properties_override.inertia = loadMat44(&desc.inertia);
@@ -470,7 +470,7 @@ fn getBodyOut(allocator: Allocator, body: *const Body) !BodyOut {
         out.angular_damping = mp.getAngularDamping();
         out.gravity_factor = mp.getGravityFactor();
         out.island_index = mp.getIslandIndexInternal();
-        out.motion_quality = @intFromEnum(mp.getMotionQuality());
+        out.motion_quality = @backingInt(mp.getMotionQuality());
         out.allowed_dofs = mp.getAllowedDOFs().toInt();
         out.allow_sleeping = @intFromBool(mp.getAllowSleeping());
         out.num_velocity_steps_override = mp.getNumVelocityStepsOverride();
@@ -490,8 +490,8 @@ fn getBodyOut(allocator: Allocator, body: *const Body) !BodyOut {
     out.friction = body.getFriction();
     out.restitution = body.getRestitution();
     out.id = body.getID().getIndexAndSequenceNumber();
-    out.body_type = @intFromEnum(body.getBodyType());
-    out.motion_type = @intFromEnum(body.getMotionType());
+    out.body_type = @backingInt(body.getBodyType());
+    out.motion_type = @backingInt(body.getMotionType());
     out.flags = @as(u32, @intFromBool(body.isSensor())) |
         (@as(u32, @intFromBool(body.getCollideKinematicVsNonDynamic())) << 1) |
         (@as(u32, @intFromBool(body.isInBroadPhase())) << 2) |
@@ -524,7 +524,7 @@ fn applyOp(world: *World, id: u32, op: *const BodyOp) !BodyOpResult {
     var result: BodyOpResult = .{};
     const of = &result.f;
 
-    switch (@as(BodyOpKind, @enumFromInt(op.kind))) {
+    switch (@as(BodyOpKind, @fromBackingInt(@intCast(op.kind)))) {
         .set_mass_properties => {
             var mass_properties: MassProperties = .{};
             mass_properties.mass = f[0];
@@ -557,7 +557,7 @@ fn applyOp(world: *World, id: u32, op: *const BodyOp) !BodyOpResult {
         },
         .move_kinematic => body.moveKinematic(loadR3(r[0..3]), loadQuat(f[0..4]), f[4]),
         .set_position_and_rotation => body.setPositionAndRotationInternal(loadR3(r[0..3]), loadQuat(f[0..4]), .{ .reset_sleep_timer = i[0] != 0 }),
-        .update_sleep_state => result.i[0] = @intFromEnum(body.updateSleepStateInternal(f[0], f[1], f[2])),
+        .update_sleep_state => result.i[0] = @backingInt(body.updateSleepStateInternal(f[0], f[1], f[2])),
         .apply_buoyancy_impulse => result.i[0] = @intFromBool(body.applyBuoyancyImpulse(loadR3(r[0..3]), load3(f[0..3]), f[3], f[4], f[5], load3(f[6..9]), load3(f[9..12]), f[12], .{})),
         .world_space_surface_normal => store3(body.getWorldSpaceSurfaceNormal(.{ .value = i[0] }, loadR3(r[0..3])), of[0..3]),
         .point_velocity => {
@@ -581,7 +581,7 @@ fn applyOp(world: *World, id: u32, op: *const BodyOp) !BodyOpResult {
             body.subRotationStep(load3(f[9..12]));
         },
         .scale_to_mass => mp_opt.?.scaleToMass(f[0]),
-        .set_motion_type => body.setMotionType(@enumFromInt(i[0])),
+        .set_motion_type => body.setMotionType(@fromBackingInt(@intCast(i[0]))),
         .velocity_steps => {
             const mp = mp_opt.?;
             mp.addLinearVelocityStep(load3(f[0..3]));
@@ -597,7 +597,7 @@ fn applyOp(world: *World, id: u32, op: *const BodyOp) !BodyOpResult {
         },
         .sleep_timer => {
             body.resetSleepTimer();
-            result.i[0] = @intFromEnum(mp_opt.?.accumulateSleepTime(f[0], f[1]));
+            result.i[0] = @backingInt(mp_opt.?.accumulateSleepTime(f[0], f[1]));
         },
         .body_creation_settings => {
             var s = body.getBodyCreationSettings();
@@ -619,14 +619,14 @@ fn applyOp(world: *World, id: u32, op: *const BodyOp) !BodyOpResult {
             const oi = &result.i;
             oi[0] = @truncate(s.user_data);
             oi[1] = s.object_layer;
-            oi[2] = @intFromEnum(s.motion_type);
+            oi[2] = @backingInt(s.motion_type);
             oi[3] = s.allowed_dofs.toInt();
             oi[4] = @as(u32, @intFromBool(s.allow_dynamic_or_kinematic)) | (@as(u32, @intFromBool(s.is_sensor)) << 1) | (@as(u32, @intFromBool(s.collide_kinematic_vs_non_dynamic)) << 2) | (@as(u32, @intFromBool(s.use_manifold_reduction)) << 3) |
                 (@as(u32, @intFromBool(s.apply_gyroscopic_force)) << 4) | (@as(u32, @intFromBool(s.enhanced_internal_edge_removal)) << 5) | (@as(u32, @intFromBool(s.allow_sleeping)) << 6) | (@as(u32, @intFromBool((try s.getShape(allocator)) == body.getShape())) << 7);
-            oi[5] = @intFromEnum(s.motion_quality);
+            oi[5] = @backingInt(s.motion_quality);
             oi[6] = s.num_velocity_steps_override;
             oi[7] = s.num_position_steps_override;
-            oi[8] = @intFromEnum(s.override_mass_properties);
+            oi[8] = @backingInt(s.override_mass_properties);
             oi[9] = s.collision_group.getGroupID();
             oi[10] = s.collision_group.getSubGroupID();
         },
@@ -801,7 +801,7 @@ const Gen = struct {
             o.r[2] = com.getZ() + o.r[2] * 0.02;
             for (&o.f) |*x| x.* = self.float(-10, 10);
             for (&o.i) |*x| x.* = self.rng.next();
-            switch (@as(BodyOpKind, @enumFromInt(o.kind))) {
+            switch (@as(BodyOpKind, @fromBackingInt(@intCast(o.kind)))) {
                 .set_mass_properties => {
                     if (!has_mp) continue;
                     o.i[0] = if (self.oneIn(3)) 0b111111 else @intCast(1 + self.index(63));
@@ -821,7 +821,7 @@ const Gen = struct {
                 },
                 .set_velocities_and_clamp, .set_velocities_clamped => {
                     if (!has_mp) continue;
-                    if (o.kind == @intFromEnum(BodyOpKind.set_velocities_clamped) and body.isStatic()) continue;
+                    if (o.kind == @backingInt(BodyOpKind.set_velocities_clamped) and body.isStatic()) continue;
                     const mp = body.getMotionPropertiesUnchecked().?;
                     const v = self.vecSpecial(2.0 * mp.max_linear_velocity);
                     const w = self.vecSpecial(2.0 * mp.max_angular_velocity);
@@ -830,7 +830,7 @@ const Gen = struct {
                 },
                 .forces, .impulses, .inverse_inertia, .velocity_steps => {
                     if (!dynamic) continue;
-                    if (o.kind == @intFromEnum(BodyOpKind.inverse_inertia)) {
+                    if (o.kind == @backingInt(BodyOpKind.inverse_inertia)) {
                         @memcpy(o.f[0..4], &self.quat());
                         @memcpy(o.f[4..8], &self.quat());
                     }
@@ -953,7 +953,7 @@ const Coverage = struct {
     /// Count the branches that the operation will take
     fn recordOp(self: *Coverage, body: *const Body, o: *const BodyOp) void {
         const f = &o.f;
-        switch (@as(BodyOpKind, @enumFromInt(o.kind))) {
+        switch (@as(BodyOpKind, @fromBackingInt(@intCast(o.kind)))) {
             .apply_buoyancy_impulse => self.recordBuoyancy(body, o),
             .body_creation_settings => if (body.getMotionPropertiesUnchecked()) |mp| {
                 var inertia: Mat44 = undefined;
@@ -1009,8 +1009,8 @@ const Coverage = struct {
 
     /// Count the results of the operation
     fn recordResult(self: *Coverage, o: *const BodyOp, result: *const BodyOpResult) void {
-        if (o.kind == @intFromEnum(BodyOpKind.update_sleep_state)) {
-            if (result.i[0] == @intFromEnum(zolt.CanSleep.can_sleep)) self.sleep_test_can_sleep += 1 else self.sleep_test_cannot_sleep += 1;
+        if (o.kind == @backingInt(BodyOpKind.update_sleep_state)) {
+            if (result.i[0] == @backingInt(zolt.CanSleep.can_sleep)) self.sleep_test_can_sleep += 1 else self.sleep_test_cannot_sleep += 1;
         }
     }
 
@@ -1022,7 +1022,7 @@ const Coverage = struct {
 
     fn expectAllReached(self: *const Coverage) !void {
         var ok = true;
-        inline for (@typeInfo(Coverage).@"struct".fields) |field| {
+        inline for (Reflection.structFields(Coverage)) |field| {
             if (@field(self, field.name) < min_hits) {
                 std.debug.print("Branch reached {} times, less than {}: {s}\n", .{ @field(self, field.name), min_hits, field.name });
                 ok = false;
@@ -1220,7 +1220,7 @@ test "BodyManager sequence: IDs, active body order, mutex masks and state" {
                 6 => if (live.items.len > 0) {
                     const id = live.items[gen.index(live.items.len)];
                     const quality: u32 = @intCast(gen.index(2));
-                    world.body_manager.setMotionQuality(world.body_manager.getBodyMut(.init(id)), @enumFromInt(quality));
+                    world.body_manager.setMotionQuality(world.body_manager.getBodyMut(.init(id)), @fromBackingInt(@intCast(quality)));
                     jolt.jolt_body_world_set_motion_quality(world.jolt_world, id, quality);
                 },
                 7 => {
@@ -1242,7 +1242,7 @@ test "BodyManager sequence: IDs, active body order, mutex masks and state" {
                             if (!body.isStatic()) {
                                 const v = gen.vec(1);
                                 // The same change on both sides through the operations (SetLinearVelocityClamped)
-                                var o: BodyOp = .{ .kind = @intFromEnum(BodyOpKind.set_velocities_clamped) };
+                                var o: BodyOp = .{ .kind = @backingInt(BodyOpKind.set_velocities_clamped) };
                                 @memcpy(o.f[0..3], &v);
                                 _ = try applyOp(&world, id, &o);
                                 var jolt_result: BodyOpResult = .{};
@@ -1291,6 +1291,7 @@ test "BodyManager sequence: IDs, active body order, mutex masks and state" {
 // The buoyancy draws (JPH_DEBUG_RENDERER, group D2)
 
 const pr = @import("../Renderer/ParityRenderer.zig");
+const Reflection = zolt.Reflection;
 
 const jolt_draw = struct {
     extern fn jolt_dr_available() c_int;
@@ -1349,10 +1350,10 @@ test "Body and MotionProperties: the buoyancy draws (call log)" {
             const body = world.body_manager.getBodyMut(.init(zolt_id));
             const o = while (true) {
                 const candidate = gen.op(body);
-                const kind: BodyOpKind = @enumFromInt(candidate.kind);
+                const kind: BodyOpKind = @fromBackingInt(@intCast(candidate.kind));
                 if (kind == .apply_buoyancy_impulse or kind == .submerged_volume) break candidate;
             };
-            const kind: c_int = if (o.kind == @intFromEnum(BodyOpKind.apply_buoyancy_impulse)) 0 else 1;
+            const kind: c_int = if (o.kind == @backingInt(BodyOpKind.apply_buoyancy_impulse)) 0 else 1;
 
             log.clearRetainingCapacity();
             var zolt_values: [5]f32 = @splat(0);

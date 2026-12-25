@@ -1026,10 +1026,10 @@ test "ConvexHullShape parity: creation, Jolt's error texts and the whole hull (a
     var num_valid: usize = 0;
     var num_errors: usize = 0;
     const error_prefixes = [_][]const u8{ "Invalid convex radius", "Need at least 3 points", "Could not find a suitable initial triangle", "Hull building failed", "Too few faces in hull", "Internal error: Too many points", "A point must be connected" };
-    var num_error_kinds = [_]usize{0} ** error_prefixes.len;
+    var num_error_kinds: [error_prefixes.len]usize = @splat(0);
     var num_flat: usize = 0;
     var num_max_points: usize = 0;
-    var num_points_with_faces = [_]usize{0} ** 4;
+    var num_points_with_faces: [4]usize = @splat(0);
     var num_reduced: usize = 0;
     var num_reduced_to_zero: usize = 0;
     var num_skipped: usize = 0;
@@ -1146,7 +1146,7 @@ test "ConvexHullShape parity: support functions of every mode (shrunk hulls, sca
             for (0..16) |d| directions[3 * d ..][0..3].* = gen.direction(3);
             for ([_]ConvexShape.SupportMode{ .exclude_convex_radius, .include_convex_radius, .default }) |mode| {
                 var jolt_points: [16 * 3]f32 = @splat(0);
-                const jolt_radius = jolt.jolt_chs_support(pair.jolt.?, @intFromEnum(mode), &scale, &directions, 16, &jolt_points);
+                const jolt_radius = jolt.jolt_chs_support(pair.jolt.?, @backingInt(mode), &scale, &directions, 16, &jolt_points);
                 var buffer: ConvexShape.SupportBuffer = .{};
                 const support = convex.getSupportFunction(mode, &buffer, vec3(scale));
                 var zolt_points: [16 * 3]f32 = @splat(0);

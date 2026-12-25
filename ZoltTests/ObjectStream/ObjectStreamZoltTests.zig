@@ -451,7 +451,7 @@ test "ObjectStream D16: a MeshShapeSettings build quality without a name is kept
     );
     const settings = try ObjectStreamIn.sReadObject(MeshShapeSettings, allocator, &reader, .{});
     defer RTTI.of(MeshShapeSettings).destructObject(settings, allocator);
-    try testing.expectEqual(@as(i32, 7), @intFromEnum(settings.build_quality));
+    try testing.expectEqual(@as(i32, 7), @backingInt(settings.build_quality));
     for ([_]StreamType{ .text, .binary }) |stream_type| {
         var out: std.Io.Writer.Allocating = .init(allocator);
         defer out.deinit();
@@ -459,7 +459,7 @@ test "ObjectStream D16: a MeshShapeSettings build quality without a name is kept
         var reader2: std.Io.Reader = .fixed(out.written());
         const again = try ObjectStreamIn.sReadObject(MeshShapeSettings, allocator, &reader2, .{});
         defer RTTI.of(MeshShapeSettings).destructObject(again, allocator);
-        try testing.expectEqual(@as(i32, 7), @intFromEnum(again.build_quality));
+        try testing.expectEqual(@as(i32, 7), @backingInt(again.build_quality));
     }
 }
 

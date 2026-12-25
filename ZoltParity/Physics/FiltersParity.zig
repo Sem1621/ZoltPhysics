@@ -802,10 +802,10 @@ test "ContactManifold parity" {
         const settings: ContactSettings = .{};
         const z_floats = [4]f32{ settings.inv_mass_scale1, settings.inv_inertia_scale1, settings.inv_mass_scale2, settings.inv_inertia_scale2 } ++ arr3(settings.relative_linear_surface_velocity) ++ arr3(settings.relative_angular_surface_velocity);
         const z_values = [4]c_int{
-            @intFromEnum(ValidateResult.accept_all_contacts_for_this_body_pair),
-            @intFromEnum(ValidateResult.accept_contact),
-            @intFromEnum(ValidateResult.reject_contact),
-            @intFromEnum(ValidateResult.reject_all_contacts_for_this_body_pair),
+            @backingInt(ValidateResult.accept_all_contacts_for_this_body_pair),
+            @backingInt(ValidateResult.accept_contact),
+            @backingInt(ValidateResult.reject_contact),
+            @backingInt(ValidateResult.reject_all_contacts_for_this_body_pair),
         };
         const Defaults = struct { floats: [10]f32, values: [4]c_int };
         defaults.check("defaults", Defaults{ .floats = z_floats, .values = z_values }, Defaults{ .floats = j_floats, .values = j_values });

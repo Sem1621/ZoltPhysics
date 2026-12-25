@@ -1276,7 +1276,7 @@ pub const PhysicsSystem = struct {
 
         // Validate that the cached bounds are correct (JPH_DEBUG; Zolt: not after an out of memory error, the step
         // stopped halfway)
-        if (builtin.mode == .Debug and !context.isOutOfMemory())
+        if (builtin.mode == .debug and !context.isOutOfMemory())
             self.body_manager.validateActiveBodyBounds();
 
         // Gather stats from the islands and distribute them over the bodies
@@ -1566,7 +1566,7 @@ pub const PhysicsSystem = struct {
                         const c = ns.context;
 
                         // Validate that the cached bounds are correct (JPH_DEBUG; Zolt: not after an out of memory error)
-                        if (builtin.mode == .Debug and !c.isOutOfMemory())
+                        if (builtin.mode == .debug and !c.isOutOfMemory())
                             ps.body_manager.validateActiveBodyBounds();
 
                         // Gather stats from the islands and distribute them over the bodies
@@ -2070,7 +2070,7 @@ pub const PhysicsSystem = struct {
         // Ensure that body1 has the higher motion type (i.e. dynamic trumps kinematic), this ensures that we do the collision detection in the space of a moving body,
         // which avoids accuracy problems when testing a very large static object against a small dynamic object
         // Ensure that body1 id < body2 id when motion types are the same.
-        if (@intFromEnum(body1.getMotionType()) < @intFromEnum(body2.getMotionType()) or
+        if (@backingInt(body1.getMotionType()) < @backingInt(body2.getMotionType()) or
             (body1.getMotionType() == body2.getMotionType() and body_pair.body_b.lessThan(body_pair.body_a)))
             Core.swap(*Body, &body1, &body2);
 
@@ -2146,7 +2146,7 @@ pub const PhysicsSystem = struct {
 
                     pub fn addHit(collector: *@This(), result: *const CollideShapeResult) void {
                         // The first body should be the one with the highest motion type
-                        std.debug.assert(@intFromEnum(collector.body1.getMotionType()) >= @intFromEnum(collector.body2.getMotionType()));
+                        std.debug.assert(@backingInt(collector.body1.getMotionType()) >= @backingInt(collector.body2.getMotionType()));
                         std.debug.assert(!collector.base.shouldEarlyOut());
 
                         // Test if we want to accept this hit
@@ -2261,7 +2261,7 @@ pub const PhysicsSystem = struct {
 
                     pub fn addHit(collector: *@This(), result: *const CollideShapeResult) void {
                         // The first body should be the one with the highest motion type
-                        std.debug.assert(@intFromEnum(collector.body1.getMotionType()) >= @intFromEnum(collector.body2.getMotionType()));
+                        std.debug.assert(@backingInt(collector.body1.getMotionType()) >= @backingInt(collector.body2.getMotionType()));
                         std.debug.assert(!collector.base.shouldEarlyOut());
 
                         // Test if we want to accept this hit
@@ -2322,7 +2322,7 @@ pub const PhysicsSystem = struct {
             if (track_simulation_stats) {
                 // Track time spent processing collision for this body pair
                 var num_ticks = getProcessorTickCount() -% start_ticks;
-                if (@intFromEnum(body1.getMotionType()) > @intFromEnum(body2.getMotionType())) {
+                if (@backingInt(body1.getMotionType()) > @backingInt(body2.getMotionType())) {
                     // Assign all ticks to the body with the higher motion type
                     _ = body1.getMotionPropertiesMut().getSimulationStatsMut().narrow_phase_ticks.fetchAdd(num_ticks, .monotonic);
                 } else {
@@ -3566,8 +3566,8 @@ pub const PhysicsSystem = struct {
         // Only check sleeping in the last step
         // Also resets force and torque used during the apply gravity phase
         if (step.is_last) {
-            comptime std.debug.assert(@intFromEnum(CanSleep.cannot_sleep) == 0 and @intFromEnum(CanSleep.can_sleep) == 1); // Loop below makes this assumption
-            var all_can_sleep: u32 = if (self.physics_settings.allow_sleeping) @intFromEnum(CanSleep.can_sleep) else @intFromEnum(CanSleep.cannot_sleep);
+            comptime std.debug.assert(@backingInt(CanSleep.cannot_sleep) == 0 and @backingInt(CanSleep.can_sleep) == 1); // Loop below makes this assumption
+            var all_can_sleep: u32 = if (self.physics_settings.allow_sleeping) @backingInt(CanSleep.can_sleep) else @backingInt(CanSleep.cannot_sleep);
 
             const time_before_sleep = self.physics_settings.time_before_sleep;
             const max_movement = self.physics_settings.point_velocity_sleep_threshold * time_before_sleep;
@@ -3579,7 +3579,7 @@ pub const PhysicsSystem = struct {
                 body.calculateWorldSpaceBoundsInternal();
 
                 // Update sleeping
-                all_can_sleep &= @intFromEnum(body.updateSleepStateInternal(context.step_delta_time, max_movement, time_before_sleep));
+                all_can_sleep &= @backingInt(body.updateSleepStateInternal(context.step_delta_time, max_movement, time_before_sleep));
 
                 // Reset force and torque
                 const mp = body.getMotionPropertiesMut();
@@ -3589,7 +3589,7 @@ pub const PhysicsSystem = struct {
             if (Core.job_profile) JobProfiler.end(parts, .part, "Final batch: bodies", bodies_start);
 
             // If all bodies indicate they can sleep we can deactivate them
-            if (all_can_sleep == @intFromEnum(CanSleep.can_sleep)) {
+            if (all_can_sleep == @backingInt(CanSleep.can_sleep)) {
                 const sleep_start = if (Core.job_profile) JobProfiler.begin(parts) else {};
                 bodies_to_sleep.putToSleep(bodies);
                 if (Core.job_profile) JobProfiler.end(parts, .part, "Final batch: put to sleep", sleep_start);
@@ -3938,7 +3938,7 @@ pub const PhysicsSystem = struct {
         defer if (Core.job_profile) wait_span.done();
 
         // Keep running partial updates until everything has been updated
-        const did_work = @intFromEnum(SoftBodyMotionProperties.Status.did_work);
+        const did_work = @backingInt(SoftBodyMotionProperties.Status.did_work);
         var status: u32 = undefined;
         while (true) {
             // Reset status
@@ -3953,7 +3953,7 @@ pub const PhysicsSystem = struct {
                 // To avoid trashing the cache too much, we prefer to stick to one soft body until we cannot progress it any further
                 var sb_status: u32 = undefined;
                 while (true) {
-                    sb_status = @intFromEnum(sb_ctx.motion_properties.parallelUpdate(sb_ctx, &self.physics_settings));
+                    sb_status = @backingInt(sb_ctx.motion_properties.parallelUpdate(sb_ctx, &self.physics_settings));
                     status |= sb_status;
                     if (sb_status != did_work)
                         break;
@@ -3967,7 +3967,7 @@ pub const PhysicsSystem = struct {
                 if (Core.job_profile) wait_span.done();
             }
 
-            if (status == @intFromEnum(SoftBodyMotionProperties.Status.done))
+            if (status == @backingInt(SoftBodyMotionProperties.Status.done))
                 break;
         }
     }
