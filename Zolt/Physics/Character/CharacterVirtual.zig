@@ -3426,7 +3426,6 @@ const ObjectLayerPairFilterTable = @import("../Collision/ObjectLayerPairFilterTa
 const ObjectVsBroadPhaseLayerFilterTable = @import("../Collision/BroadPhase/ObjectVsBroadPhaseLayerFilterTable.zig").ObjectVsBroadPhaseLayerFilterTable;
 const BoxShape = @import("../Collision/Shape/BoxShape.zig").BoxShape;
 const CapsuleShape = @import("../Collision/Shape/CapsuleShape.zig").CapsuleShape;
-const TaperedCylinderShapeSettings = @import("../Collision/Shape/TaperedCylinderShape.zig").TaperedCylinderShapeSettings;
 const MeshShapeSettings = @import("../Collision/Shape/MeshShape.zig").MeshShapeSettings;
 const Triangle = @import("../../Geometry/Triangle.zig").Triangle;
 const AllHitCollisionCollector = @import("../Collision/CollisionCollectorImpl.zig").AllHitCollisionCollector;
@@ -4432,15 +4431,20 @@ test "CharacterVirtual: contacts whose distance is not a number (UB43)" {
     try testing.expect(character.base.getGroundNormal().eql(Vec3.zero()));
 }
 
-/// Refuses every contact with a number that is not finite, and remembers whether it was asked about one
+/// Refuses every contact with a number that is not finite. The second time it is asked for the velocity of a body, the
+/// answer is not a number.
 const FiniteListener = struct {
-    num_refused: usize = 0,
+    num_velocities: usize = 0,
+
+    pub fn onAdjustBodyVelocity(self: *FiniteListener, character: *const CharacterVirtual, body2: *const Body, linear_velocity: *Vec3, angular_velocity: *Vec3) void {
+        _ = .{ character, body2, angular_velocity };
+        self.num_velocities += 1;
+        if (self.num_velocities == 2) linear_velocity.* = Vec3.replicate(std.math.nan(f32));
+    }
 
     pub fn onContactValidate(self: *FiniteListener, character: *const CharacterVirtual, contact: *const CharacterContact) bool {
-        _ = character;
-        if (isFiniteContact(contact)) return true;
-        self.num_refused += 1;
-        return false;
+        _ = .{ self, character };
+        return isFiniteContact(contact);
     }
 };
 
@@ -4449,27 +4453,25 @@ test "CharacterVirtual: the contact that MoveToContact finds again has numbers t
     try world.init(testing.allocator);
     defer world.deinit();
     var temp = TempAllocatorMalloc.init(testing.allocator);
-
-    // The rim of a cone of 11 million km across passes the character. A sweep along the floor or down finds it with numbers,
-    // the collision test at the new position without: their squares overflow.
-    var cone = TaperedCylinderShapeSettings.init(testing.allocator, 0.58861196, 5730586600.0, 0.36035594, .{ .convex_radius = 0 });
-    cone.asShapeSettings().setEmbedded();
-    defer cone.deinit();
-    var settings: BodyCreationSettings = .initWithSettings(cone.asShapeSettings(), RVec3.init(3799704.75, -7050303.5, -5730580992.0), Quat.init(-0.000615275464951992, -0.00033128983341157436, 0.0003877885756082833, 0.99999976), .static, 0);
-    defer settings.deinit();
-    const id = try world.system.getBodyInterfaceMut().createAndAddBody(&settings, .dont_activate);
-
-    const character = try createStanding(&world, RVec3.init(0.9117190837860107, 0, -0.4562770128250122));
+    const character = try createStanding(&world, RVec3.init(5, 0.1, 5));
     defer character.base.release();
     var listener: FiniteListener = .{};
     character.setListener(CharacterContactListener.init(&listener));
-    for (0..4) |_| {
-        character.setLinearVelocity(Vec3.init(-1.619490385055542, -0.327, -1.8789355754852295));
-        try character.extendedUpdate(1.0 / 60.0, Vec3.init(0, -9.81, 0), &.{}, &.{}, &.{}, &.{}, null, temp.tempAllocator());
-        try testing.expect(!character.getPosition().toVec3().isNaN());
-        // Every contact that counts is one that the listener accepted
-        for (character.getActiveContacts()) |*c| try testing.expect(!c.had_collision or isFiniteContact(c));
-        try testing.expect(CharacterBoundsCacheFile.isFinite(character.base.getGroundNormal()));
+
+    // The sweep down finds the floor with numbers, the collision test at the new position finds it without. Shapes larger
+    // than about 1e9 m do that by themselves, but where their numbers overflow depends on the rounding (FMA mode)
+    try testing.expect(try character.stickToFloor(Vec3.init(0, -0.5, 0), &.{}, &.{}, &.{}, null, temp.tempAllocator()));
+    try testing.expectEqual(@as(usize, 2), listener.num_velocities);
+
+    // The character stands on the contact that the listener accepted, the other one does not count
+    var num_not_finite: usize = 0;
+    for (character.getActiveContacts()) |*c| {
+        if (isFiniteContact(c)) continue;
+        num_not_finite += 1;
+        try testing.expect(!c.had_collision);
     }
-    try testing.expect(listener.num_refused > 0 and character.hasCollidedWith(id)); // The scene is the one it is meant to be
+    try testing.expectEqual(@as(usize, 1), num_not_finite);
+    try testing.expect(character.hasCollidedWith(world.floor_id));
+    try testing.expectEqual(CharacterBase.GroundState.on_ground, character.base.getGroundState());
+    try testing.expect(character.base.getGroundVelocity().eql(Vec3.zero()));
 }
